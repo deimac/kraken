@@ -5,7 +5,11 @@ export type CampaignStatus = 'active' | 'paused' | 'cancelled';
 export type EffectiveStatus = 'paused' | 'cancelled' | 'scheduled' | 'active' | 'ended';
 export type PieceStatus = 'pending_review' | 'approved' | 'rejected' | 'removed';
 
-export interface User { id: string; email: string; role: Role; partnerId: string | null; advertiserId: string | null }
+export interface User {
+  id: string; email: string; role: Role; partnerId: string | null; advertiserId: string | null;
+  /** Partner or advertiser the user acts for (null for admin). */
+  orgName?: string | null;
+}
 export interface Partner {
   id: string; name: string; slug: string; status: 'active' | 'inactive'; showInstitutional: boolean;
   weightLow: number; weightMedium: number; weightHigh: number; defaultImageSeconds: number; krakenPlanId: string | null;

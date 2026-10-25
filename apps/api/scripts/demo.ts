@@ -58,11 +58,20 @@ const [advertiser] = await db
     phone: '11987654321', zip: '01001000', street: 'Praça da Sé', number: '100', district: 'Sé', city: 'São Paulo', state: 'SP',
   })
   .returning();
+const [advertiserPf] = await db
+  .insert(schema.advertisers)
+  .values({
+    partnerId: partner!.id, name: 'Maria Demo', source: 'manual', email: 'anunciante-pf@demo.test',
+    personType: 'pf', document: '52998224725', contactName: 'Maria Demo', phone: '11912345678',
+    zip: '01001000', street: 'Praça da Sé', number: '200', district: 'Sé', city: 'São Paulo', state: 'SP',
+  })
+  .returning();
 const hash = await hashPassword(DEMO_PASSWORD);
 await db.insert(schema.users).values([
   { email: 'admin@demo.test', passwordHash: hash, role: 'admin' },
   { email: 'parceiro@demo.test', passwordHash: hash, role: 'partner_user', partnerId: partner!.id },
   { email: 'anunciante@demo.test', passwordHash: hash, role: 'advertiser', partnerId: partner!.id, advertiserId: advertiser!.id },
+  { email: 'anunciante-pf@demo.test', passwordHash: hash, role: 'advertiser', partnerId: partner!.id, advertiserId: advertiserPf!.id },
   { email: 'tv@academia-demo', passwordHash: hash, role: 'player', partnerId: partner!.id },
 ]);
 const [bronze, ouro] = await db
@@ -111,4 +120,8 @@ const app = await buildApp({
   playerDir: here('../../player/dist'),
 });
 await app.listen({ port: 3100, host: '127.0.0.1' });
-console.log('Kraken Ads demo em http://localhost:3100 — usuários *@demo.test, senha em apps/api/scripts/demo.ts');
+console.log(`Kraken Ads demo em http://localhost:3100 (senha de todos em apps/api/scripts/demo.ts)
+  admin@demo.test           Administrador do sistema
+  parceiro@demo.test        Parceiro — Academia Demo
+  anunciante@demo.test      Anunciante PJ — Loja Demo
+  anunciante-pf@demo.test   Anunciante PF — Maria Demo`);

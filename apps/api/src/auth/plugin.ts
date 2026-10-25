@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/client';
-import { ROLES, partners, users } from '../db/schema';
+import { ROLES, advertisers, partners, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { requireRole } from './guard';
 import { dummyVerify, verifyPassword } from './password';
@@ -71,6 +71,19 @@ export async function checkCredentials(db: Db, email: string, password: string) 
   return { id, email: user.email, role, partnerId, advertiserId };
 }
 
+/** The user plus the name of the partner or advertiser it acts for (null for admin), so the panel can show who is logged in. */
+export async function withOrgName<U extends SessionUser>(db: Db, user: U): Promise<U & { orgName: string | null }> {
+  let orgName: string | null = null;
+  if (user.role === 'advertiser' && user.advertiserId) {
+    const [a] = await db.select({ name: advertisers.name }).from(advertisers).where(eq(advertisers.id, user.advertiserId));
+    orgName = a?.name ?? null;
+  } else if (user.role !== 'admin' && user.partnerId) {
+    const [p] = await db.select({ name: partners.name }).from(partners).where(eq(partners.id, user.partnerId));
+    orgName = p?.name ?? null;
+  }
+  return { ...user, orgName };
+}
+
 export async function registerAuth(
   app: FastifyInstance,
   { db, cookieSecure }: { db: Db; cookieSecure: boolean },
@@ -99,7 +112,7 @@ export async function registerAuth(
     if (!user) return reply.code(401).send({ error: 'invalid_credentials' });
     const { token, expiresAt } = await createSession(db, user);
     setSessionCookie(reply, token, expiresAt, cookieSecure);
-    return { user };
+    return { user: await withOrgName(db, user) };
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
@@ -109,5 +122,5 @@ export async function registerAuth(
     return reply.code(204).send();
   });
 
-  app.get('/api/auth/me', { preHandler: requireRole(...ROLES) }, async (req) => ({ user: req.user }));
+  app.get('/api/auth/me', { preHandler: requireRole(...ROLES) }, async (req) => ({ user: await withOrgName(db, req.user!) }));
 }

@@ -1,9 +1,9 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { safeReturnPath } from '../src/pages/Login';
 import { mockApi, reply } from './mock-api';
-import { advertiserUser, partnerUser, renderAt } from './render';
+import { adminUser, advertiserUser, partnerUser, renderAt } from './render';
 
 const empty = { campaigns: [] };
 
@@ -79,6 +79,20 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath('/parceiro/planos')).toBe('/parceiro/planos');
     for (const bad of ['//evil.example', '/\\evil.example', 'https://evil.example', '/\t/evil.example', 'parceiro', null]) {
       expect(safeReturnPath(bad)).toBeNull();
+    }
+  });
+
+  it('shows the role and the partner/advertiser name of the logged-in user', async () => {
+    for (const [user, path, role, name] of [
+      [adminUser, '/admin/inicio', 'Administrador do sistema', 'Kraken Ads'],
+      [{ ...partnerUser, orgName: 'Academia Teste' }, '/parceiro/assinaturas', 'Parceiro', 'Academia Teste'],
+      [{ ...advertiserUser, orgName: 'Maria Teste' }, '/anunciante/assinaturas', 'Anunciante', 'Maria Teste'],
+    ] as const) {
+      mockApi({ 'GET /api/auth/me': { user }, 'GET /api/campaigns': empty });
+      const { unmount } = renderAt(path);
+      const badge = (await screen.findByText(role)).closest('.role-badge') as HTMLElement;
+      expect(within(badge).getByText(name)).toBeTruthy();
+      unmount();
     }
   });
 });

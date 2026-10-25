@@ -29,7 +29,7 @@ pnpm dev:web      # painel, com proxy de /api para a API
 pnpm dev:player   # player, com proxy de /api para a API
 ```
 
-Demonstração local sem banco: `pnpm build && pnpm --filter @kraken/api demo` → http://localhost:3100 (usuários `admin@demo.test`, `parceiro@demo.test`, `anunciante@demo.test`; senha em `apps/api/scripts/demo.ts`).
+Demonstração local sem banco: `pnpm build && pnpm --filter @kraken/api demo` → http://localhost:3100 (dados em memória, somem ao fechar; um usuário por papel: `admin@demo.test` — Administrador do sistema, `parceiro@demo.test` — Parceiro "Academia Demo", `anunciante@demo.test` — Anunciante PJ "Loja Demo", `anunciante-pf@demo.test` — Anunciante PF "Maria Demo"; senha em `apps/api/scripts/demo.ts`).
 
 Migrações: alterar `apps/api/src/db/schema.ts` e rodar `pnpm --filter @kraken/api db:generate`. Elas são aplicadas no start da API.
 
