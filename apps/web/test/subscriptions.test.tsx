@@ -35,8 +35,8 @@ describe('subscription list', () => {
     expect(await screen.findByText('Loja Fit · Ouro')).toBeTruthy();
     expect(screen.getByText('No ar', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
     expect(screen.getByText('Pausadas', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
-    expect(screen.getByText('Peças aguardando', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
-    expect(screen.getByText(/2 peças no ar · 1 aguardando/)).toBeTruthy();
+    expect(screen.getByText('Aguardando Aprovação', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
+    expect(screen.getByText(/2 mídias no ar · 1 aguardando/)).toBeTruthy();
     expect(screen.getByText('Pagamento pendente', { selector: '.chip' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /Loja Fit · Ouro/ })[0]!.getAttribute('href')).toBe('/parceiro/assinaturas/c1');
   });
@@ -108,7 +108,7 @@ describe('subscription page (partner)', () => {
       'POST /api/campaigns/c1/pieces': () => (++n === 1 ? reply(201, { piece: piece({ id: 'm9' }) }) : reply(409, { error: 'plan_limit' })),
     });
     renderAt('/parceiro/assinaturas/c1');
-    const input = (await screen.findByLabelText('Enviar peças')) as HTMLInputElement;
+    const input = (await screen.findByLabelText('Enviar Mídia')) as HTMLInputElement;
     await userEvent.upload(input, [
       new File(['a'], 'a.mp4', { type: 'video/mp4' }),
       new File(['b'], 'b.mp4', { type: 'video/mp4' }),
@@ -131,8 +131,45 @@ describe('subscription page (advertiser)', () => {
     expect(screen.queryByRole('button', { name: 'Aprovar banner.png' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remover jeep.mp4' })).toBeNull();
     expect(screen.getByText(/passam pela aprovação/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Minhas Mídias' })).toBeTruthy();
+    expect(screen.queryByLabelText('Segundos por imagem')).toBeNull();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Minhas Assinaturas' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Remover banner.png' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remover' }));
     expect(calls.some((c) => c.path === '/api/campaigns/c1/pieces/m2/remove')).toBe(true);
+  });
+});
+
+describe('subscription page header and media panel', () => {
+  it('shows what the plan covers, its price and payment to the advertiser', async () => {
+    mockApi({
+      'GET /api/auth/me': { user: advertiserUser },
+      'GET /api/campaigns/c1': detail({ plan: { ...plan, description: 'Mais exibições no horário nobre' } }),
+    });
+    renderAt('/anunciante/assinaturas/c1');
+    const hero = (await screen.findByRole('heading', { name: 'Loja Fit · Ouro' })).closest('section')!;
+    expect(within(hero).getByText('Mais exibições no horário nobre')).toBeTruthy();
+    expect(within(hero).getByText('R$ 300,00/mês')).toBeTruthy();
+    expect(within(hero).getByText('Pagamento pendente')).toBeTruthy();
+    expect(within(hero).getByText('até 30 s cada')).toBeTruthy();
+    expect(within(hero).getByText('Alta')).toBeTruthy();
+    expect(within(hero).getByText('01/11/2026 a 30/11/2026', { exact: false })).toBeTruthy();
+  });
+
+  it('filters media by status', async () => {
+    mockApi({ 'GET /api/auth/me': { user: advertiserUser }, 'GET /api/campaigns/c1': detail() });
+    renderAt('/anunciante/assinaturas/c1');
+    await userEvent.click(await screen.findByRole('button', { name: /Aguardando Aprovação/ }));
+    expect(screen.getByText('banner.png')).toBeTruthy();
+    expect(screen.queryByText('jeep.mp4')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Recusadas/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Todas/ }));
+    expect(screen.getByText('jeep.mp4')).toBeTruthy();
+  });
+
+  it('invites the first upload when there is no media yet', async () => {
+    mockApi({ 'GET /api/auth/me': { user: advertiserUser }, 'GET /api/campaigns/c1': detail({ pieces: [] }) });
+    renderAt('/anunciante/assinaturas/c1');
+    expect(await screen.findByRole('button', { name: /Envie seu primeiro vídeo ou imagem/ })).toBeTruthy();
   });
 });

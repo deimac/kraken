@@ -47,7 +47,7 @@ export interface Piece {
 export interface Review { action: string; reason: string | null; mediaId: string | null; createdAt: string }
 export interface CampaignDetail {
   campaign: Campaign;
-  plan: Pick<Plan, 'id' | 'name' | 'frequencyLevel' | 'maxVideos' | 'maxImages' | 'maxVideoSeconds' | 'periodMonths'> | null;
+  plan: Pick<Plan, 'id' | 'name' | 'description' | 'frequencyLevel' | 'maxVideos' | 'maxImages' | 'maxVideoSeconds' | 'periodMonths'> | null;
   pieces: Piece[]; usage: { videos: number; images: number }; reviews: Review[]; totalPlays: number;
 }
 export type InstitutionalCampaign = Omit<Campaign, 'pieces'> & { pieces: Piece[] };

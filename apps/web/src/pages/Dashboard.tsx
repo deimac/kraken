@@ -79,12 +79,12 @@ export function Dashboard() {
             <StatCard icon={<IconPlayerPlay size={20} />} label="No ar" value={v(s, 'live')} hint={`${v(s, 'paused')} pausadas`} />
             <StatCard icon={<IconChartBar size={20} />} label="Inserções hoje" value={v(s, 'playsToday')} hint={`${v(s, 'plays7d')} em 7 dias`} />
             <StatCard icon={<IconBuildingStore size={20} />} label="Anunciantes" value={v(s, 'advertisers')} />
-            <StatCard icon={<IconHourglass size={20} />} label="Peças aguardando" value={v(s, 'pendingPieces')} />
+            <StatCard icon={<IconHourglass size={20} />} label="Aguardando Aprovação" value={v(s, 'pendingPieces')} />
             <StatCard icon={<IconCash size={20} />} label="Pagamentos pendentes" value={v(s, 'paymentPending')} hint="assinaturas no ar ou agendadas" />
           </div>
           {(s.pendingPieces ?? 0) > 0 && (
             <Notice kind="info">
-              {s.pendingPieces === 1 ? 'Há 1 peça' : `Há ${s.pendingPieces} peças`} enviadas por anunciantes.{' '}
+              {s.pendingPieces === 1 ? 'Há 1 mídia enviada' : `Há ${s.pendingPieces} mídias enviadas`} por anunciantes.{' '}
               <Link to="/parceiro/assinaturas">Ver e aprovar</Link>
             </Notice>
           )}
@@ -113,7 +113,7 @@ export function Dashboard() {
           <div className="stats">
             <StatCard icon={<IconChartBar size={20} />} label="Inserções no mês" value={v(s, 'playsMonth')} hint={`${v(s, 'playsToday')} hoje`} />
             <StatCard icon={<IconPlayerPlay size={20} />} label="Assinaturas no ar" value={v(s, 'live')} />
-            <StatCard icon={<IconPhoto size={20} />} label="Peças no ar" value={v(s, 'livePieces')} />
+            <StatCard icon={<IconPhoto size={20} />} label="Mídias no ar" value={v(s, 'livePieces')} />
             <StatCard icon={<IconClockPause size={20} />} label="Aguardando aprovação" value={v(s, 'pendingPieces')} />
           </div>
           <PlaysChart days={data.days} />

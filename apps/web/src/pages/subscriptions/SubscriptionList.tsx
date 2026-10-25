@@ -31,7 +31,7 @@ export function SubscriptionList({ base }: { base: Base }) {
   return (
     <>
       <PageHeader
-        title={isPartner ? 'Assinaturas' : 'Minhas assinaturas'}
+        title={isPartner ? 'Assinaturas' : 'Minhas Assinaturas'}
         action={<Link className="btn btn-primary" to={`${base}/assinaturas/nova`}><IconPlus size={16} />Nova assinatura</Link>}
       />
       {error && <Notice kind="error">{error}</Notice>}
@@ -40,7 +40,7 @@ export function SubscriptionList({ base }: { base: Base }) {
         <StatCard icon={<IconClockPause size={20} />} label="Pausadas" value={all.filter((c) => c.status === 'paused').length} />
         <StatCard
           icon={<IconHourglass size={20} />}
-          label="Peças aguardando"
+          label="Aguardando Aprovação"
           value={live.reduce((n, c) => n + (c.pieces?.pending ?? 0), 0)}
         />
         {isPartner && (
@@ -64,7 +64,7 @@ export function SubscriptionList({ base }: { base: Base }) {
                   .filter(Boolean)
                   .join(' · ')}
                 {' · '}
-                {plural(c.pieces?.approved ?? 0, 'peça no ar', 'peças no ar')}
+                {plural(c.pieces?.approved ?? 0, 'mídia no ar', 'mídias no ar')}
                 {(c.pieces?.pending ?? 0) > 0 && ` · ${c.pieces!.pending} aguardando`}
               </div>
             </div>

@@ -1,13 +1,14 @@
 import {
-  IconCash, IconChartBar, IconCheck, IconPhoto, IconPlayerPause, IconPlayerPlay, IconTrash, IconUpload, IconVideo, IconX,
+  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
+  IconRosetteDiscountCheck, IconTrash, IconUpload, IconVideo, IconX,
 } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api';
-import { PIECE_STATUS_LABEL, formatDate, formatPlanPrice, lastDay, pieceName } from '../../format';
+import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, lastDay, pieceName } from '../../format';
 import { errorMessage } from '../../messages';
-import type { CampaignDetail, Piece } from '../../types';
-import { Badge, ConfirmDialog, EmptyState, Field, IconButton, Notice, PageHeader, StatCard } from '../../ui';
+import type { Campaign, CampaignDetail, Piece, PieceStatus } from '../../types';
+import { Badge, ConfirmDialog, Field, IconButton, Notice } from '../../ui';
 import type { Base } from './SubscriptionList';
 
 const EVENT_LABEL: Record<string, string> = {
@@ -16,17 +17,52 @@ const EVENT_LABEL: Record<string, string> = {
   resumed: 'Colocada no ar',
   cancelled: 'Cancelada',
   payment: 'Pagamento atualizado',
-  piece_added: 'Peça publicada',
-  piece_submitted: 'Peça enviada para aprovação',
-  piece_approved: 'Peça aprovada',
-  piece_rejected: 'Peça recusada',
-  piece_removed: 'Peça removida',
+  piece_added: 'Mídia publicada',
+  piece_submitted: 'Mídia enviada para aprovação',
+  piece_approved: 'Mídia aprovada',
+  piece_rejected: 'Mídia recusada',
+  piece_removed: 'Mídia removida',
   submitted: 'Enviada para aprovação',
   approved: 'Aprovada',
   changes_requested: 'Correção pedida',
 };
 
+const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4';
+const DAY_MS = 86_400_000;
+
+type Filter = 'all' | Exclude<PieceStatus, 'removed'>;
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'Todas' },
+  { key: 'approved', label: 'No ar' },
+  { key: 'pending_review', label: 'Aguardando Aprovação' },
+  { key: 'rejected', label: 'Recusadas' },
+];
+
 type Dialog = { kind: 'reject' | 'remove'; piece: Piece } | { kind: 'cancel' } | null;
+
+/** Where today falls in the subscription period, for the progress bar. */
+function periodInfo(c: Campaign): { progress: number; text: string } {
+  const start = new Date(c.startsAt).getTime();
+  const end = new Date(c.endsAt).getTime();
+  const now = Date.now();
+  if (c.status === 'cancelled') return { progress: 0, text: 'Assinatura cancelada' };
+  if (now < start) {
+    const days = Math.ceil((start - now) / DAY_MS);
+    return { progress: 0, text: days === 1 ? 'Começa amanhã' : `Começa em ${days} dias` };
+  }
+  if (now >= end) return { progress: 1, text: `Encerrada em ${lastDay(c.endsAt)}` };
+  const days = Math.ceil((end - now) / DAY_MS);
+  return { progress: (now - start) / (end - start), text: days === 1 ? 'Último dia' : `Faltam ${days} dias` };
+}
+
+function Meter({ value, max, label }: { value: number; max: number; label: string }) {
+  const ratio = max > 0 ? Math.min(1, value / max) : 0;
+  return (
+    <div className={`meter${ratio >= 1 ? ' meter-full' : ''}`} role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
+      <span style={{ transform: `scaleX(${ratio})` }} />
+    </div>
+  );
+}
 
 export function SubscriptionDetail({ base }: { base: Base }) {
   const { id } = useParams();
@@ -36,9 +72,12 @@ export function SubscriptionDetail({ base }: { base: Base }) {
   const [uploads, setUploads] = useState<{ name: string; ok: boolean; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [seconds, setSeconds] = useState('10');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [reason, setReason] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [dragging, setDragging] = useState(false);
 
   const load = useCallback(
     () => api<CampaignDetail>(`/api/campaigns/${id}`).then(setData).catch((e) => setMsg({ kind: 'error', text: errorMessage(e) })),
@@ -71,9 +110,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
     setReason('');
   }, []);
 
-  async function sendFiles(e: ChangeEvent<HTMLInputElement>) {
-    const files = [...(e.target.files ?? [])];
-    e.target.value = '';
+  async function upload(files: File[]) {
     if (!files.length || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
@@ -82,10 +119,10 @@ export function SubscriptionDetail({ base }: { base: Base }) {
     for (const file of files) {
       const form = new FormData();
       form.append('file', file);
-      const query = file.type.startsWith('image/') && seconds.trim() ? `?displaySeconds=${encodeURIComponent(seconds.trim())}` : '';
+      const query = isPartner && file.type.startsWith('image/') && seconds.trim() ? `?displaySeconds=${encodeURIComponent(seconds.trim())}` : '';
       try {
         await api(`/api/campaigns/${id}/pieces${query}`, { method: 'POST', form });
-        results.push({ name: file.name, ok: true, text: 'enviado' });
+        results.push({ name: file.name, ok: true, text: 'enviada' });
       } catch (err) {
         results.push({ name: file.name, ok: false, text: errorMessage(err) });
       }
@@ -96,132 +133,252 @@ export function SubscriptionDetail({ base }: { base: Base }) {
     setBusy(false);
   }
 
+  function pickFiles(e: ChangeEvent<HTMLInputElement>) {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    void upload(files);
+  }
+
   if (!data) return msg ? <Notice kind="error">{msg.text}</Notice> : <div className="muted">Carregando…</div>;
   const { campaign: c, plan, pieces, usage, reviews, totalPlays } = data;
   const open = c.status !== 'cancelled';
   const pieceById = new Map(pieces.map((p) => [p.id, p]));
+  const period = periodInfo(c);
 
   const canRemove = (p: Piece) => (isPartner ? true : p.status === 'pending_review' || p.status === 'rejected');
+  const count = (f: Filter) => (f === 'all' ? pieces.length : pieces.filter((p) => p.status === f).length);
+  const tabs = FILTERS.filter((f) => f.key === 'all' || count(f.key) > 0);
+  const active: Filter = count(filter) > 0 ? filter : 'all';
+  const shown = active === 'all' ? pieces : pieces.filter((p) => p.status === active);
+
+  const drop = open
+    ? {
+        onDragOver: (e: DragEvent) => {
+          if (![...e.dataTransfer.types].includes('Files')) return;
+          e.preventDefault();
+          setDragging(true);
+        },
+        onDragLeave: (e: DragEvent) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        },
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          setDragging(false);
+          void upload([...e.dataTransfer.files]);
+        },
+      }
+    : {};
 
   return (
     <>
-      <PageHeader title={c.name} action={<Badge status={c.effectiveStatus} />} />
-      <p className="muted" style={{ marginTop: -12 }}>
-        {[isPartner ? c.advertiserName : null, c.planName, `${formatDate(c.startsAt)} a ${lastDay(c.endsAt)}`].filter(Boolean).join(' · ')}
-        {' · '}
-        <Link to={`${base}/assinaturas`}>Voltar para assinaturas</Link>
-      </p>
+      <section className="sub-hero" aria-labelledby="sub-title">
+        <div className="sub-hero-top">
+          <Link className="back-link" to={`${base}/assinaturas`}>
+            <IconArrowLeft size={16} />
+            {isPartner ? 'Assinaturas' : 'Minhas Assinaturas'}
+          </Link>
+          {isPartner && open && (
+            <div className="actions">
+              {c.status === 'active' ? (
+                <IconButton icon={<IconPlayerPause size={16} />} label="Pausar" disabled={busy} onClick={() => run(() => api(`/api/campaigns/${c.id}/pause`, { method: 'POST' }))} />
+              ) : (
+                <IconButton icon={<IconPlayerPlay size={16} />} label="Colocar no ar" className="btn btn-primary" disabled={busy} onClick={() => run(() => api(`/api/campaigns/${c.id}/resume`, { method: 'POST' }))} />
+              )}
+              <IconButton
+                icon={<IconCash size={16} />}
+                label={c.paymentStatus === 'paid' ? 'Marcar como pendente' : 'Marcar como pago'}
+                disabled={busy}
+                onClick={() =>
+                  run(() => api(`/api/campaigns/${c.id}/payment`, { method: 'PATCH', body: { paymentStatus: c.paymentStatus === 'paid' ? 'pending' : 'paid' } }))
+                }
+              />
+              <IconButton icon={<IconX size={16} />} label="Cancelar assinatura" className="btn btn-danger" disabled={busy} onClick={() => setDialog({ kind: 'cancel' })} />
+            </div>
+          )}
+        </div>
+
+        <div className="sub-hero-main">
+          <div className="sub-identity">
+            <div className="sub-title-row">
+              <h1 id="sub-title">{c.name}</h1>
+              <Badge status={c.effectiveStatus} />
+            </div>
+            {plan && (
+              <div className="sub-plan">
+                <span className="sub-plan-icon" aria-hidden="true"><IconRosetteDiscountCheck size={22} /></span>
+                <div>
+                  <div className="sub-plan-name">Plano <strong>{plan.name}</strong>{isPartner && c.advertiserName && <span className="muted"> · {c.advertiserName}</span>}</div>
+                  {plan.description && <p className="sub-plan-desc">{plan.description}</p>}
+                </div>
+              </div>
+            )}
+          </div>
+          {plan && (
+            <div className="sub-price">
+              <strong>{formatPlanPrice(c.priceCents, plan.periodMonths)}</strong>
+              {open && (
+                <span className={`badge ${c.paymentStatus === 'paid' ? 'badge-active' : 'badge-pending'}`}>
+                  {c.paymentStatus === 'paid' ? 'Pago' : 'Pagamento pendente'}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="sub-period">
+          <div className="sub-period-head">
+            <span><IconCalendar size={16} aria-hidden="true" /> {formatDate(c.startsAt)} a {lastDay(c.endsAt)}</span>
+            <strong>{period.text}</strong>
+          </div>
+          <Meter value={Math.round(period.progress * 100)} max={100} label="Período da assinatura" />
+        </div>
+
+        <div className="cover" aria-label="O que o plano cobre">
+          {plan && (
+            <div className="cover-item">
+              <span className="cover-label"><IconVideo size={16} aria-hidden="true" />Vídeos</span>
+              <strong className="cover-value">{usage.videos}/{plan.maxVideos}</strong>
+              <Meter value={usage.videos} max={plan.maxVideos} label="Vídeos usados" />
+              <span className="cover-hint">até {plan.maxVideoSeconds} s cada</span>
+            </div>
+          )}
+          {plan && (
+            <div className="cover-item">
+              <span className="cover-label"><IconPhoto size={16} aria-hidden="true" />Imagens</span>
+              <strong className="cover-value">{usage.images}/{plan.maxImages}</strong>
+              <Meter value={usage.images} max={plan.maxImages} label="Imagens usadas" />
+              <span className="cover-hint">{isPartner ? 'tempo de tela você escolhe' : 'tempo de tela definido pelo estabelecimento'}</span>
+            </div>
+          )}
+          {plan && (
+            <div className="cover-item">
+              <span className="cover-label">Frequência</span>
+              <strong className="cover-value">{FREQUENCY_LABEL[plan.frequencyLevel]}</strong>
+              <span className="cover-hint">quanto aparece na fila da TV</span>
+            </div>
+          )}
+          <div className="cover-item">
+            <span className="cover-label">Inserções</span>
+            <strong className="cover-value">{totalPlays.toLocaleString('pt-BR')}</strong>
+            <span className="cover-hint">vezes exibida nas TVs</span>
+          </div>
+        </div>
+      </section>
+
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
       {c.status === 'paused' && (
         <Notice kind="info">
-          {isPartner ? 'Pausada: as peças não aparecem nas TVs até você reativar.' : 'Aguardando o estabelecimento colocar esta assinatura no ar.'}
+          {isPartner ? 'Pausada: as mídias não aparecem nas TVs até você reativar.' : 'Aguardando o estabelecimento colocar esta assinatura no ar.'}
         </Notice>
       )}
 
-      {isPartner && open && (
-        <div className="actions" style={{ marginBottom: 16 }}>
-          {c.status === 'active' ? (
-            <IconButton icon={<IconPlayerPause size={16} />} label="Pausar" disabled={busy} onClick={() => run(() => api(`/api/campaigns/${c.id}/pause`, { method: 'POST' }))} />
-          ) : (
-            <IconButton icon={<IconPlayerPlay size={16} />} label="Colocar no ar" className="btn btn-primary" disabled={busy} onClick={() => run(() => api(`/api/campaigns/${c.id}/resume`, { method: 'POST' }))} />
+      <section className={`media-panel${dragging ? ' is-dragging' : ''}`} aria-labelledby="media-title" {...drop}>
+        <div className="media-head">
+          <div>
+            <h2 id="media-title">{isPartner ? 'Mídias' : 'Minhas Mídias'}</h2>
+            <p className="muted">
+              {isPartner ? 'As mídias que você envia entram no ar na hora.' : 'As mídias que você enviar passam pela aprovação do estabelecimento.'}{' '}
+              Imagens JPEG, PNG ou WebP; vídeos MP4 (H.264).
+            </p>
+          </div>
+          {open && (
+            <div className="media-send">
+              {isPartner && (
+                <Field label="Segundos por imagem">
+                  <input type="number" min={1} max={3600} value={seconds} onChange={(e) => setSeconds(e.target.value)} />
+                </Field>
+              )}
+              <label className={`btn btn-primary${busy ? ' is-busy' : ''}`}>
+                <IconUpload size={16} />
+                Enviar Mídia
+                <input ref={fileRef} className="visually-hidden" type="file" multiple accept={ACCEPT} onChange={pickFiles} disabled={busy} />
+              </label>
+            </div>
           )}
-          <IconButton
-            icon={<IconCash size={16} />}
-            label={c.paymentStatus === 'paid' ? 'Marcar como pendente' : 'Marcar como pago'}
-            disabled={busy}
-            onClick={() =>
-              run(() => api(`/api/campaigns/${c.id}/payment`, { method: 'PATCH', body: { paymentStatus: c.paymentStatus === 'paid' ? 'pending' : 'paid' } }))
-            }
-          />
-          <IconButton icon={<IconX size={16} />} label="Cancelar assinatura" className="btn btn-danger" disabled={busy} onClick={() => setDialog({ kind: 'cancel' })} />
         </div>
-      )}
 
-      <div className="stats">
-        <StatCard icon={<IconChartBar size={20} />} label="Inserções" value={totalPlays} />
-        {plan && <StatCard icon={<IconVideo size={20} />} label="Vídeos" value={`${usage.videos}/${plan.maxVideos}`} hint={`até ${plan.maxVideoSeconds} s cada`} />}
-        {plan && <StatCard icon={<IconPhoto size={20} />} label="Imagens" value={`${usage.images}/${plan.maxImages}`} />}
-        {isPartner && plan && (
-          <StatCard
-            icon={<IconCash size={20} />}
-            label="Valor"
-            value={formatPlanPrice(c.priceCents, plan.periodMonths)}
-            hint={c.paymentStatus === 'paid' ? 'Pago' : 'Pagamento pendente'}
-          />
-        )}
-      </div>
-
-      <div className="section-head">
-        <h2>Peças</h2>
-        {open && (
-          <div className="actions">
-            <Field label="Segundos por imagem">
-              <input type="number" min={1} max={3600} value={seconds} onChange={(e) => setSeconds(e.target.value)} style={{ width: 90 }} />
-            </Field>
-            <label className={`btn btn-primary${busy ? ' is-busy' : ''}`}>
-              <IconUpload size={16} />
-              Enviar peças
-              <input className="visually-hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4" onChange={sendFiles} disabled={busy} />
-            </label>
+        {pieces.length > 0 && (
+          <div className="media-tabs" role="group" aria-label="Filtrar mídias">
+            {tabs.map((f) => (
+              <button key={f.key} type="button" className="media-tab" aria-pressed={active === f.key} onClick={() => setFilter(f.key)}>
+                {f.label}
+                <span className="media-tab-count">{count(f.key)}</span>
+              </button>
+            ))}
           </div>
         )}
-      </div>
-      <p className="muted" style={{ marginTop: 0 }}>
-        {isPartner ? 'As peças que você envia entram no ar na hora.' : 'As peças que você enviar passam pela aprovação do estabelecimento.'}{' '}
-        Imagens JPEG, PNG ou WebP; vídeos MP4 (H.264).
-      </p>
-      {uploads.length > 0 && (
-        <ul className="upload-results">
-          {uploads.map((u, i) => (
-            <li key={i} className={u.ok ? 'ok' : 'error'}>{u.name}: {u.text}</li>
-          ))}
-        </ul>
-      )}
-      <div className="piece-grid">
-        {pieces.map((p) => {
-          const label = pieceName(p);
-          return (
-            <div className={`piece piece-${p.status}`} key={p.id}>
-              {p.mediaType === 'image' ? (
-                <img src={`/api/media/${p.id}`} alt={label} loading="lazy" />
-              ) : (
-                <video src={`/api/media/${p.id}`} muted controls preload="metadata" />
-              )}
-              <div className="piece-body">
-                <strong title={label}>{label}</strong>
-                <span className="muted">
-                  {p.mediaType === 'image' ? `Imagem · ${p.displaySeconds} s na tela` : `Vídeo · ${Math.round((p.durationMs ?? 0) / 1000)} s`}
-                </span>
-                <span className={`chip chip-${p.status}`}>{PIECE_STATUS_LABEL[p.status]}</span>
-                {p.mediaType === 'video' && (
-                  <span className="muted" title={p.tvError ?? undefined}>
-                    {p.tvReady ? 'Otimizado para TV' : p.tvError ? 'Otimização para TV falhou (toca o original)' : 'Otimizando para TV…'}
-                  </span>
-                )}
-                {p.status === 'rejected' && p.reviewReason && <span className="muted">Motivo: {p.reviewReason}</span>}
-                <div className="actions">
-                  {isPartner && p.status === 'pending_review' && (
-                    <>
-                      <IconButton icon={<IconCheck size={16} />} label="Aprovar" aria-label={`Aprovar ${label}`} className="btn btn-primary" disabled={busy}
-                        onClick={() => run(() => api(`/api/campaigns/${c.id}/pieces/${p.id}/approve`, { method: 'POST' }), `${label} aprovada.`)} />
-                      <IconButton icon={<IconX size={16} />} label="Recusar" aria-label={`Recusar ${label}`} disabled={busy} onClick={() => setDialog({ kind: 'reject', piece: p })} />
-                    </>
-                  )}
-                  {open && canRemove(p) && (
-                    <IconButton icon={<IconTrash size={16} />} label="Remover" aria-label={`Remover ${label}`} className="btn btn-danger" disabled={busy}
-                      onClick={() => setDialog({ kind: 'remove', piece: p })} />
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {pieces.length === 0 && (
-        <div className="list">
-          <EmptyState icon={<IconUpload size={28} />} title="Nenhuma peça ainda">Envie os vídeos e imagens deste anunciante.</EmptyState>
-        </div>
-      )}
+
+        {uploads.length > 0 && (
+          <ul className="upload-results">
+            {uploads.map((u, i) => (
+              <li key={i} className={u.ok ? 'ok' : 'error'}>{u.name}: {u.text}</li>
+            ))}
+          </ul>
+        )}
+
+        {pieces.length === 0 ? (
+          open ? (
+            <button type="button" className="dropzone" onClick={() => fileRef.current?.click()} disabled={busy}>
+              <IconCloudUpload size={36} aria-hidden="true" />
+              <strong>Envie seu primeiro vídeo ou imagem</strong>
+              <span>Arraste os arquivos para cá ou clique para escolher.</span>
+            </button>
+          ) : (
+            <p className="muted">Nenhuma mídia nesta assinatura.</p>
+          )
+        ) : (
+          <div className="media-grid">
+            {shown.map((p) => {
+              const label = pieceName(p);
+              return (
+                <article className={`media-card media-${p.status}`} key={p.id}>
+                  <div className="media-thumb">
+                    {p.mediaType === 'image' ? (
+                      <img src={`/api/media/${p.id}`} alt={label} loading="lazy" />
+                    ) : (
+                      <video src={`/api/media/${p.id}`} muted controls preload="metadata" />
+                    )}
+                    <span className="media-kind">
+                      {p.mediaType === 'image' ? <IconPhoto size={14} aria-hidden="true" /> : <IconVideo size={14} aria-hidden="true" />}
+                      {p.mediaType === 'image' ? `Imagem · ${p.displaySeconds} s` : `Vídeo · ${Math.round((p.durationMs ?? 0) / 1000)} s`}
+                    </span>
+                  </div>
+                  <div className="media-body">
+                    <div className="media-name">
+                      <strong title={label}>{label}</strong>
+                      <span className={`chip chip-${p.status}`}>{PIECE_STATUS_LABEL[p.status]}</span>
+                    </div>
+                    {p.mediaType === 'video' && (
+                      <span className="muted" title={p.tvError ?? undefined}>
+                        {p.tvReady ? 'Otimizado para TV' : p.tvError ? 'Otimização para TV falhou (toca o original)' : 'Otimizando para TV…'}
+                      </span>
+                    )}
+                    {p.status === 'rejected' && p.reviewReason && (
+                      <p className="media-reason"><IconAlertCircle size={16} aria-hidden="true" />Motivo: {p.reviewReason}</p>
+                    )}
+                    {((isPartner && p.status === 'pending_review') || (open && canRemove(p))) && (
+                      <div className="actions">
+                        {isPartner && p.status === 'pending_review' && (
+                          <>
+                            <IconButton icon={<IconCheck size={16} />} label="Aprovar" aria-label={`Aprovar ${label}`} className="btn btn-primary" disabled={busy}
+                              onClick={() => run(() => api(`/api/campaigns/${c.id}/pieces/${p.id}/approve`, { method: 'POST' }), `${label} aprovada.`)} />
+                            <IconButton icon={<IconX size={16} />} label="Recusar" aria-label={`Recusar ${label}`} disabled={busy} onClick={() => setDialog({ kind: 'reject', piece: p })} />
+                          </>
+                        )}
+                        {open && canRemove(p) && (
+                          <IconButton icon={<IconTrash size={16} />} label="Remover" aria-label={`Remover ${label}`} className="btn btn-danger" disabled={busy}
+                            onClick={() => setDialog({ kind: 'remove', piece: p })} />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+        {dragging && <div className="drop-hint" aria-hidden="true"><IconCloudUpload size={32} />Solte para enviar</div>}
+      </section>
 
       <h2 style={{ marginTop: 24 }}>Histórico</h2>
       <div className="list">
@@ -243,7 +400,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
 
       <ConfirmDialog
         open={dialog?.kind === 'reject'}
-        title="Recusar peça"
+        title="Recusar mídia"
         confirmLabel="Recusar"
         danger
         busy={busy || reason.trim().length < 3}
@@ -261,7 +418,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog?.kind === 'remove'}
-        title="Remover peça"
+        title="Remover mídia"
         confirmLabel="Remover"
         danger
         busy={busy}
@@ -287,7 +444,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
           void run(() => api(`/api/campaigns/${c.id}/cancel`, { method: 'POST' }), 'Assinatura cancelada.');
         }}
       >
-        As peças saem das TVs e a assinatura não pode ser reativada.
+        As mídias saem das TVs e a assinatura não pode ser reativada.
       </ConfirmDialog>
     </>
   );

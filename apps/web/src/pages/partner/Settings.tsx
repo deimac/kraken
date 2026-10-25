@@ -85,7 +85,7 @@ export function Settings() {
               <option value="300">5 minutos (recomendado)</option>
             </select>
           </Field>
-          <p className="muted" style={{ margin: 0 }}>Assinaturas e peças novas aparecem nas TVs dentro desse intervalo, sem recarregar.</p>
+          <p className="muted" style={{ margin: 0 }}>Assinaturas e mídias novas aparecem nas TVs dentro desse intervalo, sem recarregar.</p>
           <div><button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button></div>
         </form>
       </div>

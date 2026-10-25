@@ -28,7 +28,7 @@ const NAV: Record<Exclude<Role, 'player'>, { to: string; label: string; icon: Re
   ],
   advertiser: [
     { to: '/anunciante/inicio', label: 'Início', icon: <IconHome size={18} /> },
-    { to: '/anunciante/assinaturas', label: 'Minhas assinaturas', icon: <IconReceipt2 size={18} /> },
+    { to: '/anunciante/assinaturas', label: 'Minhas Assinaturas', icon: <IconReceipt2 size={18} /> },
     { to: '/anunciante/relatorios', label: 'Relatórios', icon: <IconChartBar size={18} /> },
   ],
 };

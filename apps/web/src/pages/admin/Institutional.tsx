@@ -31,7 +31,7 @@ export function Institutional() {
       setName('');
       setStart('');
       setEnd('');
-      setMsg({ kind: 'ok', text: 'Campanha criada. Envie as peças para ela entrar na rotação.' });
+      setMsg({ kind: 'ok', text: 'Campanha criada. Envie as mídias para ela entrar na rotação.' });
       await load();
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -45,7 +45,7 @@ export function Institutional() {
     form.append('file', file);
     try {
       await api(`/api/admin/campaigns/${c.id}/pieces`, { method: 'POST', form });
-      setMsg({ kind: 'ok', text: `Peça enviada para ${c.name}.` });
+      setMsg({ kind: 'ok', text: `Mídia enviada para ${c.name}.` });
       await load();
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -83,7 +83,7 @@ export function Institutional() {
               <div>{c.name}</div>
               <div className="row-sub">
                 {formatDate(c.startsAt)} a {lastDay(c.endsAt)} · frequência {FREQUENCY_LABEL[c.frequencyLevel].toLowerCase()} ·{' '}
-                {c.pieces.length === 0 ? 'sem peças' : `${c.pieces.length} ${c.pieces.length === 1 ? 'peça' : 'peças'}`}
+                {c.pieces.length === 0 ? 'sem mídias' : `${c.pieces.length} ${c.pieces.length === 1 ? 'mídia' : 'mídias'}`}
               </div>
               {c.status !== 'cancelled' && c.pieces.length > 0 && (
                 <div className="row-sub">
@@ -99,7 +99,7 @@ export function Institutional() {
             {c.status !== 'cancelled' && (
               <>
                 <label className="btn">
-                  Enviar peça
+                  Enviar Mídia
                   <input
                     hidden
                     type="file"

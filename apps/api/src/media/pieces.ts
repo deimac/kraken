@@ -12,6 +12,10 @@ export type Media = typeof media.$inferSelect;
 /** Containers report a few ms over the nominal length: a "15 s" video must fit a 15 s plan. */
 const DURATION_TOLERANCE_MS = 500;
 
+/** "Vídeo 01", "Imagem 02": media get a standard name instead of whatever the uploaded file was called. */
+export const mediaName = (mediaType: 'image' | 'video', n: number) =>
+  `${mediaType === 'video' ? 'Vídeo' : 'Imagem'} ${String(n).padStart(2, '0')}`;
+
 export type AddPieceResult = Media | 'invalid_state' | 'plan_limit' | 'video_too_long' | 'invalid_display_seconds';
 
 /** Pieces counting against the plan: live ones and those waiting for approval. */
@@ -70,12 +74,18 @@ export async function addPiece(
           if ((used?.n ?? 0) >= limit) return 'plan_limit';
         }
       }
+      // Numbered per type within the subscription; removed media keep their number, so names never repeat.
+      const [sameType] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(media)
+        .where(and(eq(media.campaignId, campaign.id), eq(media.mediaType, upload.mediaType)));
       const [row] = await tx
         .insert(media)
         .values({
           id, partnerId: campaign.partnerId, campaignId: campaign.id, storageKey: key, mediaType: upload.mediaType,
           mime: upload.mime, sizeBytes: upload.sizeBytes, durationMs: upload.durationMs, sha256: upload.sha256, displaySeconds,
-          status: opts.status, uploadedBy: opts.actorUserId, originalName: upload.originalName,
+          status: opts.status, uploadedBy: opts.actorUserId,
+          originalName: mediaName(upload.mediaType, (sameType?.n ?? 0) + 1),
         })
         .returning();
       await tx.insert(campaignReviews).values({

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
+import { mediaName } from '../src/media/pieces';
 import { findFfmpeg } from '../src/media/tv-optimize';
 import { buildApp } from '../src/app';
 import { hashPassword } from '../src/auth/password';
@@ -106,7 +107,7 @@ for (const [name, plan, color, seconds] of [
   await storage.saveFrom(tmp, key);
   await db.insert(schema.media).values({
     id, partnerId: partner!.id, campaignId: c!.id, storageKey: key, mediaType: 'image', mime: 'image/png',
-    sizeBytes: png.length, sha256: randomUUID().replace(/-/g, ''), displaySeconds: seconds, originalName: `${name}.png`,
+    sizeBytes: png.length, sha256: randomUUID().replace(/-/g, ''), displaySeconds: seconds, originalName: mediaName('image', 1),
   });
 }
 const app = await buildApp({

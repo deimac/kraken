@@ -39,7 +39,7 @@ beforeAll(async () => {
   t = await createTestApp();
   s = await seed(t.app, t.db);
   planA = (await req('POST', '/api/partner/plans', s.gerenteA, {
-    name: 'Ouro', frequencyLevel: 'high', maxVideos: 2, maxImages: 1, maxVideoSeconds: 30, priceCents: 30000,
+    name: 'Ouro', description: 'Mais exibições', frequencyLevel: 'high', maxVideos: 2, maxImages: 1, maxVideoSeconds: 30, priceCents: 30000,
   })).json().plan.id;
   smallPlan = (await req('POST', '/api/partner/plans', s.gerenteA, { name: 'Mini', frequencyLevel: 'low', maxVideos: 1, maxImages: 0 })).json().plan.id;
   planB = (await req('POST', '/api/partner/plans', s.gerenteB, { name: 'B', frequencyLevel: 'low' })).json().plan.id;
@@ -56,6 +56,15 @@ describe('creating subscriptions', () => {
     expect(res.json().campaign).toMatchObject({
       status: 'active', kind: 'commercial', frequencyLevel: 'high', priceCents: 30000, paymentStatus: 'pending', name: 'Manual A · Ouro',
     });
+  });
+
+  it('image screen time is the partner\'s call: an advertiser\'s seconds are ignored', async () => {
+    const c = (await req('POST', '/api/campaigns', advCookie, { planId: planA, ...period })).json().campaign;
+    const m = multipart(png);
+    const res = await t.app.inject({
+      method: 'POST', url: `/api/campaigns/${c.id}/pieces?displaySeconds=60`, headers: { cookie: advCookie, ...m.headers }, payload: m.payload,
+    });
+    expect(res.json().piece.displaySeconds).toBe(10);
   });
 
   it('advertiser creates a paused subscription for itself only', async () => {
@@ -85,14 +94,18 @@ describe('pieces', () => {
     const c = await create(s.gerenteA, { name: 'Peças' });
     const v = await upload(c.id, s.gerenteA, mp4(15_000));
     expect(v.statusCode).toBe(201);
-    expect(v.json().piece).toMatchObject({ status: 'approved', mediaType: 'video', originalName: 'jeep.mp4' });
-    expect((await upload(c.id, s.gerenteA, png)).json().piece.status).toBe('approved');
+    expect(v.json().piece).toMatchObject({ status: 'approved', mediaType: 'video', originalName: 'Vídeo 01' });
+    expect((await upload(c.id, s.gerenteA, png)).json().piece).toMatchObject({ status: 'approved', originalName: 'Imagem 01' });
+    expect((await upload(c.id, s.gerenteA, mp4(10_000))).json().piece.originalName).toBe('Vídeo 02');
+    await req('POST', `/api/campaigns/${c.id}/pieces/${v.json().piece.id}/remove`, s.gerenteA);
+    // A removed number is not reused.
+    expect((await upload(c.id, s.gerenteA, mp4(10_000))).json().piece.originalName).toBe('Vídeo 03');
     const detail = (await req('GET', `/api/campaigns/${c.id}`, s.gerenteA)).json();
-    expect(detail.plan).toMatchObject({ name: 'Ouro', maxVideos: 2, maxImages: 1, maxVideoSeconds: 30 });
-    expect(detail.usage).toEqual({ videos: 1, images: 1 });
-    expect(detail.pieces).toHaveLength(2);
-    expect(detail.reviews.map((r: { action: string }) => r.action)).toEqual(['created', 'piece_added', 'piece_added']);
-    expect((await listEligible(t.db, s.partnerA.id)).filter((i) => i.campaignId === c.id)).toHaveLength(2);
+    expect(detail.plan).toMatchObject({ name: 'Ouro', description: 'Mais exibições', maxVideos: 2, maxImages: 1, maxVideoSeconds: 30 });
+    expect(detail.usage).toEqual({ videos: 2, images: 1 });
+    expect(detail.pieces.map((p: { originalName: string }) => p.originalName)).toEqual(['Imagem 01', 'Vídeo 02', 'Vídeo 03']);
+    expect(detail.reviews.map((r: { action: string }) => r.action)).toEqual(['created', 'piece_added', 'piece_added', 'piece_added', 'piece_removed', 'piece_added']);
+    expect((await listEligible(t.db, s.partnerA.id)).filter((i) => i.campaignId === c.id)).toHaveLength(3);
   });
 
   it('enforces plan limits per type and maximum video duration', async () => {

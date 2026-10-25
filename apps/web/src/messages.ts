@@ -19,7 +19,7 @@ const MESSAGES: Record<string, string> = {
   document_taken: 'Já existe um anunciante com este CPF/CNPJ.',
   advertiser_archived: 'Este anunciante está arquivado. Desarquive-o para criar assinaturas.',
   invalid_limits: 'O plano precisa permitir ao menos um vídeo ou uma imagem.',
-  plan_limit: 'O plano desta assinatura não tem mais vagas para esse tipo de peça.',
+  plan_limit: 'O plano desta assinatura não tem mais vagas para esse tipo de mídia.',
   video_too_long: 'O vídeo é mais longo do que o plano permite.',
   has_subscriptions: 'Este anunciante tem assinaturas; arquive em vez de excluir.',
   storage_full: 'O servidor está sem espaço para novos arquivos. Avise o administrador.',

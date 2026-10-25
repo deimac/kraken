@@ -27,7 +27,7 @@ describe('home dashboard', () => {
     renderAt('/parceiro');
     expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
     expect(stat('No ar')).toContain('2');
-    expect(stat('Peças aguardando')).toContain('3');
+    expect(stat('Aguardando Aprovação')).toContain('3');
     expect(stat('Pagamentos pendentes')).toContain('2');
     expect(stat('Inserções hoje')).toContain('12');
     expect(screen.getByText('TV offline')).toBeTruthy();
@@ -54,7 +54,7 @@ describe('home dashboard', () => {
     renderAt('/anunciante');
     expect(await screen.findByRole('heading', { name: 'Início' })).toBeTruthy();
     expect(stat('Inserções no mês')).toContain('90');
-    expect(stat('Peças no ar')).toContain('2');
+    expect(stat('Mídias no ar')).toContain('2');
   });
 
   it('admin sees the network', async () => {

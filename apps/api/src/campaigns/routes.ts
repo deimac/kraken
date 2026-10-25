@@ -171,8 +171,8 @@ export const campaignRoutes: FastifyPluginAsync<{ db: Db; storage?: LocalStorage
     const [adv] = await db.select({ name: advertisers.name }).from(advertisers).where(eq(advertisers.id, c.advertiserId!));
     const [plan] = await db
       .select({
-        id: plans.id, name: plans.name, frequencyLevel: plans.frequencyLevel, maxVideos: plans.maxVideos, maxImages: plans.maxImages,
-        maxVideoSeconds: plans.maxVideoSeconds, periodMonths: plans.periodMonths,
+        id: plans.id, name: plans.name, description: plans.description, frequencyLevel: plans.frequencyLevel,
+        maxVideos: plans.maxVideos, maxImages: plans.maxImages, maxVideoSeconds: plans.maxVideoSeconds, periodMonths: plans.periodMonths,
       })
       .from(plans)
       .where(eq(plans.id, c.planId!));
@@ -318,7 +318,8 @@ export const campaignRoutes: FastifyPluginAsync<{ db: Db; storage?: LocalStorage
       // Partners publish directly; what an advertiser sends waits for the partner's approval.
       status: req.user!.role === 'advertiser' ? 'pending_review' : 'approved',
       actorUserId: req.user!.id,
-      displaySeconds: query.displaySeconds,
+      // How long an image stays on screen is the partner's call; advertisers' images get the partner default.
+      displaySeconds: req.user!.role === 'advertiser' ? undefined : query.displaySeconds,
     });
     if (typeof result !== 'string' && result.mediaType === 'video') tvOptimizer?.enqueue(result.id);
     return sendPieceResult(reply, result);
