@@ -17,9 +17,11 @@ export interface MediaRef {
 
 export interface Item {
   campaignId: string;
-  kind: 'commercial' | 'institutional';
+  kind: 'commercial' | 'institutional' | 'house';
   name: string;
   frequencyLevel: Level;
+  /** The partner's own media: play its pieces in this order regardless of the TV setting. */
+  order?: 'sequence' | 'random' | null;
   media: MediaRef;
 }
 

@@ -44,8 +44,8 @@ export const reportRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) 
     if (!r) return reply;
     const lines = ['assinatura;anunciante;tipo;peca;dia;insercoes'];
     for (const l of r.lines) {
-      const kind = l.kind === 'institutional' ? 'institucional' : 'comercial';
-      lines.push([l.name, l.advertiserName ?? 'Kraken Ads', kind, l.piece, l.day, String(l.count)].map(csvCell).join(';'));
+      const kind = l.kind === 'institutional' ? 'institucional' : l.kind === 'house' ? 'estabelecimento' : 'comercial';
+      lines.push([l.name, l.advertiserName ?? (l.kind === 'house' ? 'Estabelecimento' : 'Kraken Ads'), kind, l.piece, l.day, String(l.count)].map(csvCell).join(';'));
     }
     reply
       .header('content-type', 'text/csv; charset=utf-8')

@@ -1,5 +1,5 @@
 import {
-  IconAd2, IconBuildingCommunity, IconBuildingStore, IconChartBar, IconDeviceTv, IconShieldCheck,
+  IconAd2, IconBuildingCommunity, IconBuildingStore, IconChartBar, IconDeviceTv, IconPhotoVideo, IconShieldCheck,
   IconSettings, IconHome, IconLogout, IconReceipt, IconReceipt2, IconSearch, IconSpeakerphone, IconTags, IconUsersGroup,
 } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
@@ -21,6 +21,7 @@ const NAV: Record<Exclude<Role, 'player'>, { to: string; label: string; icon: Re
     { to: '/parceiro/inicio', label: 'Início', icon: <IconHome size={18} /> },
     { to: '/parceiro/assinaturas', label: 'Assinaturas', icon: <IconReceipt2 size={18} /> },
     { to: '/parceiro/anunciantes', label: 'Anunciantes', icon: <IconBuildingStore size={18} /> },
+    { to: '/parceiro/minhas-midias', label: 'Minhas Mídias', icon: <IconPhotoVideo size={18} /> },
     { to: '/parceiro/planos', label: 'Planos de anúncio', icon: <IconTags size={18} /> },
     { to: '/parceiro/tv', label: 'Conta da TV', icon: <IconDeviceTv size={18} /> },
     { to: '/parceiro/relatorios', label: 'Relatórios', icon: <IconChartBar size={18} /> },

@@ -9,6 +9,7 @@ import { Login } from './pages/Login';
 import { AdvertiserDetail } from './pages/partner/AdvertiserDetail';
 import { AdvertiserForm } from './pages/partner/AdvertiserForm';
 import { Advertisers } from './pages/partner/Advertisers';
+import { HouseMedia } from './pages/partner/HouseMedia';
 import { Plans } from './pages/partner/Plans';
 import { Settings } from './pages/partner/Settings';
 import { TvAccount } from './pages/partner/TvAccount';
@@ -51,6 +52,7 @@ export function AppRoutes() {
         <Route path="anunciantes/novo" element={<AdvertiserForm />} />
         <Route path="anunciantes/:id" element={<AdvertiserDetail />} />
         <Route path="anunciantes/:id/editar" element={<AdvertiserForm />} />
+        <Route path="minhas-midias" element={<HouseMedia />} />
         <Route path="planos" element={<Plans />} />
         <Route path="tv" element={<TvAccount />} />
         <Route path="configuracoes" element={<Settings />} />

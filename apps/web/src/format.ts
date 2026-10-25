@@ -21,6 +21,7 @@ export const PIECE_STATUS_LABEL: Record<PieceStatus, string> = {
   approved: 'Aprovada',
   rejected: 'Recusada',
   removed: 'Removida',
+  paused: 'Pausada',
 };
 
 export const pieceName = (p: { originalName: string | null; mediaType: 'image' | 'video' }) =>

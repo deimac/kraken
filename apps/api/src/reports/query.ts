@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { advertisers, campaigns, media, plays } from '../db/schema';
+import { advertisers, campaigns, media, plays, type CampaignKind } from '../db/schema';
 
 export type ReportScope =
   | { kind: 'all' }
@@ -10,7 +10,7 @@ export type ReportScope =
 export interface ReportRow {
   campaignId: string;
   name: string;
-  kind: 'commercial' | 'institutional';
+  kind: CampaignKind;
   advertiserName: string | null;
   total: number;
   days: { day: string; count: number }[];
@@ -19,7 +19,7 @@ export interface ReportRow {
 
 /** One line per subscription, piece and day (the CSV export). */
 export interface ReportLine {
-  campaignId: string; name: string; kind: 'commercial' | 'institutional'; advertiserName: string | null;
+  campaignId: string; name: string; kind: CampaignKind; advertiserName: string | null;
   piece: string; day: string; count: number;
 }
 

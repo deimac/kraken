@@ -75,7 +75,7 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
     const own = and(eq(campaigns.partnerId, partnerId), eq(campaigns.kind, 'commercial'));
     const notCancelled = and(own, ne(campaigns.status, 'cancelled'));
     const [live, paused, activeAdvertisers, pendingPieces, paymentPending, expiring, tvUser, partner, playCounts, onlineTvs] = await Promise.all([
-      countOf(db.select({ n }).from(campaigns).where(and(eq(campaigns.partnerId, partnerId), onAir(at)))),
+      countOf(db.select({ n }).from(campaigns).where(and(own, onAir(at)))),
       countOf(db.select({ n }).from(campaigns).where(and(own, eq(campaigns.status, 'paused')))),
       countOf(db.select({ n }).from(advertisers).where(and(eq(advertisers.partnerId, partnerId), isNull(advertisers.archivedAt)))),
       pieces('pending_review', notCancelled),
@@ -84,7 +84,7 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
       db
         .select({ id: campaigns.id, name: campaigns.name, endsAt: campaigns.endsAt })
         .from(campaigns)
-        .where(and(eq(campaigns.partnerId, partnerId), onAir(at), lte(campaigns.endsAt, new Date(now + 30 * DAY_MS))))
+        .where(and(own, onAir(at), lte(campaigns.endsAt, new Date(now + 30 * DAY_MS))))
         .orderBy(asc(campaigns.endsAt))
         .limit(5),
       db.select({ id: users.id }).from(users).where(and(eq(users.partnerId, partnerId), eq(users.role, 'player'))),

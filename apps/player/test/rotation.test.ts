@@ -116,3 +116,40 @@ describe('createRotation with a different order on each TV', () => {
     expect(laps.size).toBeGreaterThan(1);
   });
 });
+
+describe('the partner\'s own media', () => {
+  const seeded = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const house = (order: 'sequence' | 'random') =>
+    ['a', 'b', 'c', 'd'].map((p) => ({ ...item('house', 'high', p), kind: 'house' as const, order }));
+  const housePieces = (r: ReturnType<typeof createRotation>, n: number) => {
+    const out: string[] = [];
+    while (out.length < n) {
+      const next = r.next()!;
+      if (next.campaignId === 'house') out.push(next.media.id);
+    }
+    return out;
+  };
+
+  it('in sequence: keeps the partner\'s order even when each TV shuffles', () => {
+    const r = createRotation([item('S', 'low'), ...house('sequence')], W, { random: seeded(7), pick: seeded(9) });
+    expect(housePieces(r, 8)).toEqual(['m-a', 'm-b', 'm-c', 'm-d', 'm-a', 'm-b', 'm-c', 'm-d']);
+  });
+
+  it('random: reshuffles every round even when the TVs keep the same order', () => {
+    const r = createRotation([item('S', 'low'), ...house('random')], W, { pick: seeded(3) });
+    const rounds = housePieces(r, 40);
+    const laps = Array.from({ length: 10 }, (_, i) => rounds.slice(i * 4, i * 4 + 4));
+    for (const lap of laps) expect([...lap].sort()).toEqual(['m-a', 'm-b', 'm-c', 'm-d']);
+    expect(new Set(laps.map((l) => l.join())).size).toBeGreaterThan(1);
+    // Never the same media twice in a row across rounds.
+    expect(rounds.some((m, i) => i > 0 && m === rounds[i - 1])).toBe(false);
+  });
+
+  it('counts as one group: more media do not take more air time', () => {
+    const r = createRotation([item('S', 'high'), ...house('sequence')], W);
+    const seq: string[] = [];
+    for (let i = 0; i < 600; i++) seq.push(r.next()!.campaignId);
+    expect(count(seq, 'S')).toBe(300);
+    expect(count(seq, 'house')).toBe(300);
+  });
+});

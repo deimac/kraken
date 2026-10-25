@@ -300,6 +300,27 @@ a.sub-who-item:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .tv-row .actions { flex: none; }
 @media (max-width: 720px) { .tv-row { flex-wrap: wrap; } .tv-row .actions { width: 100%; } }
 
+/* Minhas Mídias (the partner's own media). */
+.house-hero { padding-top: 16px; }
+.house-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.switch { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch-track { position: relative; width: 44px; height: 26px; flex: none; border-radius: 99px; background: var(--border); transition: background 0.2s ease; }
+.switch-track > span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track > span { transform: translateX(18px); }
+.switch input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.switch-text { display: flex; flex-direction: column; gap: 2px; }
+.switch-text strong { font-size: 16px; }
+.switch-text span { font-size: 13px; color: var(--muted); }
+.saved-hint { font-size: 12px; color: var(--accent); font-weight: 600; }
+.house-settings { max-width: 760px; }
+.media-position { position: absolute; top: 8px; right: 8px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); font-variant-numeric: tabular-nums; }
+.btn-square { padding: 8px; }
+.chip.chip-paused { background: var(--off-bg); color: var(--off-fg); }
+.media-paused .media-thumb { opacity: 0.5; filter: grayscale(0.6); }
+@media (prefers-reduced-motion: reduce) { .switch-track, .switch-track > span { transition: none; } }
+
 /* Panels: a titled section of a page (heading, one-line explanation, action, content). */
 .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 22px 22px; margin-bottom: 16px; }
 .panel-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }

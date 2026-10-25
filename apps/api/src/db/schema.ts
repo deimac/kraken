@@ -187,8 +187,13 @@ export const plans = pgTable(
 
 // A commercial campaign is shown to people as a "subscription" (assinatura): advertiser + plan + period, with pieces.
 export const CAMPAIGN_STATUSES = ['active', 'paused', 'cancelled'] as const;
+export const CAMPAIGN_KINDS = ['commercial', 'institutional', 'house'] as const;
+export type CampaignKind = (typeof CAMPAIGN_KINDS)[number];
+export const MEDIA_ORDERS = ['sequence', 'random'] as const;
+export type MediaOrder = (typeof MEDIA_ORDERS)[number];
 export const PAYMENT_STATUSES = ['pending', 'paid'] as const;
-export const PIECE_STATUSES = ['pending_review', 'approved', 'rejected', 'removed'] as const;
+// 'paused': the partner's own media taken off the TVs for now, without removing it.
+export const PIECE_STATUSES = ['pending_review', 'approved', 'rejected', 'removed', 'paused'] as const;
 export type PieceStatus = (typeof PIECE_STATUSES)[number];
 export const REVIEW_ACTIONS = [
   'submitted', 'approved', 'changes_requested', 'cancelled', // legacy campaign flow
@@ -203,7 +208,8 @@ export const campaigns = pgTable(
     partnerId: uuid('partner_id').references(() => partners.id, { onDelete: 'restrict' }),
     advertiserId: uuid('advertiser_id').references(() => advertisers.id, { onDelete: 'restrict' }),
     planId: uuid('plan_id').references(() => plans.id, { onDelete: 'restrict' }),
-    kind: text('kind', { enum: ['commercial', 'institutional'] }).notNull(),
+    // 'house': the partner's own media, always on, one per partner (no advertiser, plan or payment).
+    kind: text('kind', { enum: CAMPAIGN_KINDS }).notNull(),
     name: text('name').notNull(),
     startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
@@ -211,10 +217,13 @@ export const campaigns = pgTable(
     frequencyLevel: text('frequency_level', { enum: FREQUENCY_LEVELS }).notNull(),
     priceCents: integer('price_cents').notNull().default(0), // copied from the plan when created
     paymentStatus: text('payment_status', { enum: PAYMENT_STATUSES }).notNull().default('pending'),
+    // House media only: play them in the partner's order or shuffled each round.
+    mediaOrder: text('media_order', { enum: MEDIA_ORDERS }).notNull().default('random'),
     ...timestamps,
   },
   (t) => [
-    check('campaigns_kind_check', sql`${t.kind} in ('commercial', 'institutional')`),
+    check('campaigns_kind_check', sql`${t.kind} in ('commercial', 'institutional', 'house')`),
+    check('campaigns_media_order_check', sql`${t.mediaOrder} in ('sequence', 'random')`),
     check('campaigns_status_check', sql`${t.status} in ('active', 'paused', 'cancelled')`),
     check('campaigns_payment_check', sql`${t.paymentStatus} in ('pending', 'paid')`),
     check('campaigns_frequency_check', sql`${t.frequencyLevel} in ('low', 'medium', 'high')`),
@@ -222,8 +231,10 @@ export const campaigns = pgTable(
     check(
       'campaigns_scope_check',
       sql`(${t.kind} = 'commercial' and ${t.partnerId} is not null and ${t.advertiserId} is not null and ${t.planId} is not null)
-       or (${t.kind} = 'institutional' and ${t.partnerId} is null and ${t.advertiserId} is null and ${t.planId} is null)`,
+       or (${t.kind} = 'institutional' and ${t.partnerId} is null and ${t.advertiserId} is null and ${t.planId} is null)
+       or (${t.kind} = 'house' and ${t.partnerId} is not null and ${t.advertiserId} is null and ${t.planId} is null)`,
     ),
+    uniqueIndex('campaigns_one_house_per_partner').on(t.partnerId).where(sql`${t.kind} = 'house'`),
     index('campaigns_partner_status_idx').on(t.partnerId, t.status),
     index('campaigns_advertiser_idx').on(t.advertiserId),
   ],
@@ -250,12 +261,14 @@ export const media = pgTable(
     tvKey: text('tv_key'),
     posterKey: text('poster_key'),
     tvError: text('tv_error'),
+    // Order the partner set for its own media ("in sequence"); null = upload order.
+    position: integer('position'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     check('media_type_check', sql`${t.mediaType} in ('image', 'video')`),
     check('media_display_check', sql`(${t.mediaType} = 'image') = (${t.displaySeconds} is not null)`),
-    check('media_status_check', sql`${t.status} in ('pending_review', 'approved', 'rejected', 'removed')`),
+    check('media_status_check', sql`${t.status} in ('pending_review', 'approved', 'rejected', 'removed', 'paused')`),
     index('media_campaign_idx').on(t.campaignId),
   ],
 );

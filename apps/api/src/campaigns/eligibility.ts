@@ -1,12 +1,14 @@
-import { and, asc, eq, gt, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { advertisers, campaigns, media, partners, type FrequencyLevel } from '../db/schema';
+import { advertisers, campaigns, media, partners, type CampaignKind, type FrequencyLevel, type MediaOrder } from '../db/schema';
 
 export interface EligibleItem {
   campaignId: string;
-  kind: 'commercial' | 'institutional';
+  kind: CampaignKind;
   name: string;
   frequencyLevel: FrequencyLevel;
+  /** The partner's own media: its chosen order inside the group; null for subscriptions (follow the TV setting). */
+  order: MediaOrder | null;
   media: {
     id: string;
     mediaType: 'image' | 'video';
@@ -35,7 +37,7 @@ export async function listEligible(db: Db, partnerId: string, now: Date = new Da
     : eq(campaigns.partnerId, partnerId);
   const rows = await db
     .select({
-      campaignId: campaigns.id, kind: campaigns.kind, name: campaigns.name, frequencyLevel: campaigns.frequencyLevel,
+      campaignId: campaigns.id, kind: campaigns.kind, name: campaigns.name, frequencyLevel: campaigns.frequencyLevel, mediaOrder: campaigns.mediaOrder,
       mediaId: media.id, mediaType: media.mediaType, mime: media.mime, sha256: media.sha256,
       sizeBytes: media.sizeBytes, durationMs: media.durationMs, displaySeconds: media.displaySeconds,
       tvKey: media.tvKey, posterKey: media.posterKey,
@@ -44,9 +46,10 @@ export async function listEligible(db: Db, partnerId: string, now: Date = new Da
     .innerJoin(media, and(eq(media.campaignId, campaigns.id), eq(media.status, 'approved')))
     .leftJoin(advertisers, eq(advertisers.id, campaigns.advertiserId))
     .where(and(owner, isNull(advertisers.archivedAt), eq(campaigns.status, 'active'), lte(campaigns.startsAt, now), gt(campaigns.endsAt, now)))
-    .orderBy(asc(campaigns.createdAt), asc(campaigns.id), asc(media.createdAt), asc(media.id));
+    .orderBy(asc(campaigns.createdAt), asc(campaigns.id), sql`${media.position} asc nulls last`, asc(media.createdAt), asc(media.id));
   return rows.map((r) => ({
     campaignId: r.campaignId, kind: r.kind, name: r.name, frequencyLevel: r.frequencyLevel,
+    order: r.kind === 'house' ? r.mediaOrder : null,
     media: {
       id: r.mediaId, mediaType: r.mediaType, mime: r.mime, sha256: r.sha256, sizeBytes: r.sizeBytes,
       durationMs: r.durationMs, displaySeconds: r.displaySeconds,

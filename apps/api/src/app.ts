@@ -11,6 +11,7 @@ import { krakenPlanRoutes } from './kraken-plans/routes';
 import { registerCsrfGuard } from './http/csrf';
 import type { UploadLimits } from './media/upload';
 import { adminPartnerRoutes } from './partners/admin-routes';
+import { houseRoutes } from './house/routes';
 import { partnerRoutes } from './partners/partner-routes';
 import { playerRoutes } from './player/routes';
 import { dashboardRoutes } from './dashboard/routes';
@@ -73,6 +74,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     app.decorate('tvOptimizer', tvOptimizer);
     await app.register(campaignRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
     await app.register(adminCampaignRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
+    await app.register(houseRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
     if (opts.storage) await app.register(mediaRoutes, { db: opts.db, storage: opts.storage });
   }
   await registerStatic(app, { webDir: opts.webDir, playerDir: opts.playerDir });

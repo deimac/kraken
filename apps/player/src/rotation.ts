@@ -12,18 +12,28 @@ export interface Rotation {
  *
  * With `random` (a different order on each TV), ties are broken by lot instead of by list position and each
  * subscription's pieces are reshuffled every lap: proportions stay exact, but each TV (and each round) gets its own order.
+ *
+ * A group with its own `order` (the partner's media) ignores the TV setting for its pieces: 'sequence' always plays
+ * them in the given order, 'random' reshuffles them every lap using `pick`.
  */
-export function createRotation(items: Item[], weights: Record<Level, number>, opts: { random?: () => number } = {}): Rotation {
-  const { random } = opts;
+export function createRotation(
+  items: Item[],
+  weights: Record<Level, number>,
+  opts: { random?: () => number; pick?: () => number } = {},
+): Rotation {
+  const { random, pick: pickRandom = Math.random } = opts;
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const list = groups.get(item.campaignId);
     if (list) list.push(item);
     else groups.set(item.campaignId, [item]);
   }
-  const entries = [...groups.values()].map((pieces) => ({
-    pieces, cursor: 0, weight: Math.max(1, weights[pieces[0]!.frequencyLevel]), credit: 0,
-  }));
+  const entries = [...groups.values()].map((pieces) => {
+    const order = pieces[0]!.order;
+    // Which source of randomness reshuffles this group's pieces each lap, if any.
+    const reshuffle = order === 'sequence' ? undefined : order === 'random' ? pickRandom : random;
+    return { pieces, cursor: 0, weight: Math.max(1, weights[pieces[0]!.frequencyLevel]), credit: 0, reshuffle };
+  });
   const total = entries.reduce((sum, e) => sum + e.weight, 0);
   let last: (typeof entries)[number] | null = null;
 
@@ -46,9 +56,9 @@ export function createRotation(items: Item[], weights: Record<Level, number>, op
       pick.credit -= total;
       last = pick;
       const lap = pick.cursor % pick.pieces.length;
-      if (random && lap === 0 && pick.pieces.length > 1) {
+      if (pick.reshuffle && lap === 0 && pick.pieces.length > 1) {
         const previous = pick.pieces.at(-1)!;
-        pick.pieces = shuffle(pick.pieces, random);
+        pick.pieces = shuffle(pick.pieces, pick.reshuffle);
         // Never the same piece twice in a row across laps.
         if (pick.pieces[0] === previous) pick.pieces.push(pick.pieces.shift()!);
       }

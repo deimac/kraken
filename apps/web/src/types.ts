@@ -3,7 +3,7 @@ export type Role = 'admin' | 'partner_user' | 'advertiser' | 'player';
 export type FrequencyLevel = 'low' | 'medium' | 'high';
 export type CampaignStatus = 'active' | 'paused' | 'cancelled';
 export type EffectiveStatus = 'paused' | 'cancelled' | 'scheduled' | 'active' | 'ended';
-export type PieceStatus = 'pending_review' | 'approved' | 'rejected' | 'removed';
+export type PieceStatus = 'pending_review' | 'approved' | 'rejected' | 'removed' | 'paused';
 
 export interface User {
   id: string; email: string; role: Role; partnerId: string | null; advertiserId: string | null;
@@ -44,6 +44,9 @@ export interface Piece {
   /** Videos: TV-optimized copy ready (smooth back-to-back playback), or why it failed. */
   tvReady?: boolean; tvError?: string | null;
 }
+/** The partner's own media and how they join the TV queue. */
+export interface HouseSettings { active: boolean; frequencyLevel: FrequencyLevel; mediaOrder: 'sequence' | 'random' }
+export interface HouseData { house: HouseSettings; media: Piece[]; totalPlays: number }
 export interface Review { action: string; reason: string | null; mediaId: string | null; createdAt: string }
 export interface CampaignDetail {
   campaign: Campaign;
@@ -54,7 +57,7 @@ export type InstitutionalCampaign = Omit<Campaign, 'pieces'> & { pieces: Piece[]
 export interface ReportCampaign {
   campaignId: string;
   name: string;
-  kind: 'commercial' | 'institutional';
+  kind: 'commercial' | 'institutional' | 'house';
   advertiserName: string | null;
   total: number;
   days: { day: string; count: number }[];
