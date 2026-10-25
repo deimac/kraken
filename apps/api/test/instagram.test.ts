@@ -76,7 +76,7 @@ describe('Instagram connection (partner)', () => {
     expect((await off.app.inject({ method: 'GET', url: '/api/partner/instagram', headers: { cookie: so.gerenteA } })).json())
       .toEqual({ available: false, reason: 'nao_configurado', connection: null });
     await off.close();
-  });
+  }, 30_000); // builds a second app: database, migrations and seed
 
   it('connect redirects to Instagram with a state cookie', async () => {
     const { state, res } = await connect();

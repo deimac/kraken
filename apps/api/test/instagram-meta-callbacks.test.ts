@@ -99,5 +99,5 @@ describe('Meta callbacks', () => {
     });
     expect(res.statusCode).toBe(404);
     await off.close();
-  });
+  }, 30_000); // builds a second app: database, migrations and seed
 });
