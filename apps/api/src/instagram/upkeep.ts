@@ -55,15 +55,17 @@ async function checkOne(db: Db, cfg: InstagramConfig, f: Fetch, partnerId: strin
     .where(and(mine, eq(instagramConnections.status, 'connected'), lte(instagramConnections.nextCheckAt, now)))
     .returning();
   if (!row) return null;
+  // Every write below applies only while the row still holds the token we read: a reconnect during the call to Meta wins.
+  const unchanged = and(mine, eq(instagramConnections.tokenCiphertext, row.tokenCiphertext));
 
   const reconnect = async (lastError: string): Promise<Outcome> => {
-    await db.update(instagramConnections).set({ status: 'needs_reconnect', lastError, updatedAt: now }).where(mine);
+    await db.update(instagramConnections).set({ status: 'needs_reconnect', lastError, updatedAt: now }).where(unchanged);
     return 'reconnect';
   };
 
   if (row.tokenExpiresAt <= now) return reconnect(EXPIRED);
   if (row.tokenExpiresAt.getTime() - now.getTime() > WINDOW || now.getTime() - row.tokenRefreshedAt.getTime() < MIN_AGE) {
-    await db.update(instagramConnections).set({ nextCheckAt: later(CHECK_EVERY) }).where(mine);
+    await db.update(instagramConnections).set({ nextCheckAt: later(CHECK_EVERY) }).where(unchanged);
     return 'skipped';
   }
   try {
@@ -79,12 +81,12 @@ async function checkOne(db: Db, cfg: InstagramConfig, f: Fetch, partnerId: strin
         nextCheckAt: later(CHECK_EVERY),
         updatedAt: now,
       })
-      .where(mine);
+      .where(unchanged);
     return 'refreshed';
   } catch (err) {
     if (err instanceof MetaError && err.kind === 'terminal') return reconnect(REFUSED);
     // Network trouble, Meta down, rate limits: not the partner's problem; try again in an hour.
-    await db.update(instagramConnections).set({ nextCheckAt: later(RETRY_IN) }).where(mine);
+    await db.update(instagramConnections).set({ nextCheckAt: later(RETRY_IN) }).where(unchanged);
     return 'retry';
   }
 }

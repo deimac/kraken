@@ -31,9 +31,12 @@ type Motivo = 'estado_invalido' | 'permissao_publicacao' | 'conta_nao_profission
 const back = (reply: FastifyReply, result: 'ok' | 'cancelado' | Motivo) =>
   reply.redirect(result === 'ok' || result === 'cancelado' ? `${SETTINGS}?instagram=${result}` : `${SETTINGS}?instagram=erro&motivo=${result}`);
 
-function sameState(cookie: string | undefined, query: string | undefined): boolean {
+/** The state cookie is "<state>.<user id>": the login only completes for the user who started it, with the state Meta returned. */
+function sameState(cookie: string | undefined, query: string | undefined, userId: string): boolean {
   if (!cookie || !query) return false;
-  const a = Buffer.from(cookie);
+  const dot = cookie.lastIndexOf('.');
+  if (dot < 0 || cookie.slice(dot + 1) !== userId) return false;
+  const a = Buffer.from(cookie.slice(0, dot));
   const b = Buffer.from(query);
   return a.length === b.length && timingSafeEqual(a, b);
 }
@@ -73,7 +76,7 @@ export const instagramPartnerRoutes: FastifyPluginAsync<{ db: Db; deps: Instagra
         : reply.code(403).send({ error: 'plano_sem_instagram' });
     }
     const state = randomBytes(32).toString('base64url');
-    reply.setCookie(STATE_COOKIE, state, {
+    reply.setCookie(STATE_COOKIE, `${state}.${req.user!.id}`, {
       path: STATE_PATH, httpOnly: true, sameSite: 'lax', secure: deps.cookieSecure, maxAge: 10 * 60,
     });
     return reply.redirect(authorizeUrl(deps.config!, state));
@@ -84,8 +87,8 @@ export const instagramPartnerRoutes: FastifyPluginAsync<{ db: Db; deps: Instagra
     const expected = req.cookies[STATE_COOKIE];
     // The state is single use: whatever happens next, a replay of this callback fails.
     reply.clearCookie(STATE_COOKIE, { path: STATE_PATH });
-    if (!query.success || !sameState(expected, query.data.state)) return back(reply, 'estado_invalido');
-    if (query.data.error) return back(reply, 'cancelado');
+    if (!query.success || !sameState(expected, query.data.state, req.user!.id)) return back(reply, 'estado_invalido');
+    if (query.data.error) return back(reply, query.data.error === 'access_denied' ? 'cancelado' : 'falha_meta');
     if (!query.data.code) return back(reply, 'estado_invalido');
 
     const partnerId = req.user!.partnerId!;

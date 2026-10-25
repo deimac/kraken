@@ -114,4 +114,31 @@ describe('Instagram token upkeep', () => {
     expect(a.refreshed + b.refreshed).toBe(1);
     expect(f.calls).toHaveLength(1);
   });
+
+  it('a reconnect during the renewal wins over the renewed old token', async () => {
+    await connection({ expiresIn: 10 * D, age: 50 * D });
+    // The partner reconnects (another account) while Meta is answering the renewal.
+    const racing: typeof fetch = async () => {
+      await db.update(instagramConnections).set({
+        igUserId: '1000', username: 'outra', tokenCiphertext: sealToken(cfg.tokenKey, 'IGAA-reconnected'),
+        tokenExpiresAt: at(60 * D), tokenRefreshedAt: now, status: 'connected', lastError: null,
+      }).where(eq(instagramConnections.partnerId, partnerId));
+      return new Response(JSON.stringify({ access_token: 'IGAA-renewed-old', token_type: 'bearer', expires_in: 5184000 }), { status: 200 });
+    };
+    await runInstagramUpkeep(db, cfg, racing, now);
+    const r = await row();
+    expect(openToken(cfg.tokenKey, r.tokenCiphertext)).toBe('IGAA-reconnected');
+    expect(r).toMatchObject({ igUserId: '1000', status: 'connected' });
+  });
+
+  it('a reconnect during a refused renewal is not flagged', async () => {
+    await connection({ expiresIn: 10 * D, age: 50 * D });
+    const racing: typeof fetch = async () => {
+      await db.update(instagramConnections).set({ tokenCiphertext: sealToken(cfg.tokenKey, 'IGAA-reconnected') })
+        .where(eq(instagramConnections.partnerId, partnerId));
+      return new Response(JSON.stringify({ error: { code: 190 } }), { status: 400 });
+    };
+    await runInstagramUpkeep(db, cfg, racing, now);
+    expect(await row()).toMatchObject({ status: 'connected', lastError: null });
+  });
 });

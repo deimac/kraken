@@ -84,7 +84,7 @@ describe('Instagram connection (partner)', () => {
     const c = res.cookies.find((x) => x.name === 'kraken_ig_state')!;
     expect(c.httpOnly).toBe(true);
     expect(c.path).toBe('/api/partner/instagram');
-    expect(c.value).toBe(state);
+    expect(c.value.startsWith(`${state}.`)).toBe(true);
     expect(state.length).toBeGreaterThanOrEqual(40);
   });
 
@@ -133,6 +133,20 @@ describe('Instagram connection (partner)', () => {
     // The browser no longer has the state cookie after the first callback.
     expect(motivo(await callback(`code=abc&state=${state}`, s.gerenteA))).toBe('estado_invalido');
     expect(await rows()).toHaveLength(0);
+  });
+
+  it('the state belongs to the user who started the login', async () => {
+    const started = await connect();
+    // Another partner user signs in on the same browser before the callback.
+    const res = await callback(`code=abc&state=${started.state}`, started.cookie.replace(s.gerenteA, s.gerenteB));
+    expect(motivo(res)).toBe('estado_invalido');
+    expect(f.calls).toHaveLength(0);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('other OAuth errors are failures, not cancellations', async () => {
+    const { state, cookie } = await connect();
+    expect(motivo(await callback(`error=server_error&state=${state}`, cookie))).toBe('falha_meta');
   });
 
   it('user cancel', async () => {
