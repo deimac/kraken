@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { errorMessage } from '../../messages';
 import type { Transition } from '../../types';
 import { ChoiceCards, Field, Notice, PageHeader, Panel } from '../../ui';
+import { InstagramPanel } from './InstagramPanel';
 
 interface PartnerSettings {
   transition: Transition;
@@ -107,6 +108,7 @@ export function Settings() {
           <button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button>
         </div>
       </form>
+      <InstagramPanel />
     </>
   );
 }

@@ -2,6 +2,13 @@ import { ApiError } from './api';
 
 const MESSAGES: Record<string, string> = {
   invalid_credentials: 'E-mail ou senha incorretos.',
+  // Instagram login results (?instagram=erro&motivo=…)
+  estado_invalido: 'A conexão expirou ou já foi usada. Tente de novo.',
+  permissao_publicacao: 'É preciso permitir a publicação de conteúdo.',
+  conta_nao_profissional: 'Use uma conta profissional (comercial ou de criador).',
+  ja_conectada: 'Esta conta já está conectada a outro parceiro.',
+  plano_sem_instagram: 'Seu plano não inclui Instagram Stories.',
+  falha_meta: 'O Instagram não respondeu. Tente de novo em alguns minutos.',
   unauthenticated: 'Sua sessão expirou. Entre de novo.',
   forbidden: 'Você não tem acesso a esta área.',
   not_found: 'Não encontrado.',
@@ -24,6 +31,11 @@ const MESSAGES: Record<string, string> = {
   has_subscriptions: 'Este anunciante tem assinaturas; arquive em vez de excluir.',
   storage_full: 'O servidor está sem espaço para novos arquivos. Avise o administrador.',
 };
+
+/** The message for an error code the API sent outside a JSON error (e.g. in a redirect). */
+export function codeMessage(code: string): string {
+  return MESSAGES[code] ?? 'Algo deu errado. Tente de novo.';
+}
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
