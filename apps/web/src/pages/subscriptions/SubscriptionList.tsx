@@ -11,6 +11,22 @@ export type Base = '/parceiro' | '/anunciante';
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+const DAY_MS = 86_400_000;
+function periodProgress(c: Campaign): number {
+  const start = new Date(c.startsAt).getTime();
+  const end = new Date(c.endsAt).getTime();
+  return Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
+}
+function periodText(c: Campaign): string {
+  if (c.status === 'cancelled') return 'Cancelada';
+  const now = Date.now();
+  const start = new Date(c.startsAt).getTime();
+  const end = new Date(c.endsAt).getTime();
+  if (now < start) return `Começa em ${Math.ceil((start - now) / DAY_MS)} d`;
+  if (now >= end) return 'Encerrada';
+  return `Faltam ${Math.ceil((end - now) / DAY_MS)} d`;
+}
+
 export function SubscriptionList({ base }: { base: Base }) {
   const [list, setList] = useState<Campaign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +48,7 @@ export function SubscriptionList({ base }: { base: Base }) {
     <>
       <PageHeader
         title={isPartner ? 'Assinaturas' : 'Minhas Assinaturas'}
+        subtitle={isPartner ? 'Cada assinatura junta um anunciante, um plano e um período, com as mídias que passam nas TVs.' : 'Seus anúncios nas TVs do estabelecimento: plano, período e mídias.'}
         action={<Link className="btn btn-primary" to={`${base}/assinaturas/nova`}><IconPlus size={16} />Nova assinatura</Link>}
       />
       {error && <Notice kind="error">{error}</Notice>}
@@ -67,6 +84,10 @@ export function SubscriptionList({ base }: { base: Base }) {
                 {plural(c.pieces?.approved ?? 0, 'mídia no ar', 'mídias no ar')}
                 {(c.pieces?.pending ?? 0) > 0 && ` · ${c.pieces!.pending} aguardando`}
               </div>
+            </div>
+            <div className="row-period" aria-hidden="true">
+              <span>{periodText(c)}</span>
+              <div className="meter"><span style={{ transform: `scaleX(${periodProgress(c)})` }} /></div>
             </div>
             <Badge status={c.effectiveStatus} />
           </Link>

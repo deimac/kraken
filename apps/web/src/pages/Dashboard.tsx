@@ -5,6 +5,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { lastDay } from '../format';
 import { errorMessage } from '../messages';
 import { BarChart, Notice, PageHeader, StatCard } from '../ui';
@@ -59,6 +60,7 @@ function TvStatus({ tv }: { tv: Extract<Data, { role: 'partner' }>['tv'] }) {
 }
 
 export function Dashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,7 +73,7 @@ export function Dashboard() {
 
   return (
     <>
-      <PageHeader title="Início" />
+      <PageHeader title="Início" subtitle={user?.orgName ?? undefined} />
       {data.role === 'partner' && (
         <>
           <TvStatus tv={data.tv} />

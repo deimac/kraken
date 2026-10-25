@@ -49,6 +49,7 @@ export function Advertisers() {
     <>
       <PageHeader
         title="Anunciantes"
+        subtitle="Quem anuncia nas TVs do seu estabelecimento, cadastrados por você ou pela página pública."
         action={<Link className="btn btn-primary" to="/parceiro/anunciantes/novo"><IconPlus size={16} />Novo anunciante</Link>}
       />
       {error && <Notice kind="error">{error}</Notice>}
@@ -60,8 +61,8 @@ export function Advertisers() {
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Nome, CPF/CNPJ ou e-mail" />
         <div className="tabs" role="group" aria-label="Situação">
-          <button type="button" aria-pressed={tab === 'active'} onClick={() => setTab('active')}>Ativos</button>
-          <button type="button" aria-pressed={tab === 'archived'} onClick={() => setTab('archived')}>Arquivados</button>
+          <button type="button" aria-pressed={tab === 'active'} onClick={() => setTab('active')}>Ativos <span className="tab-count">{active.length}</span></button>
+          <button type="button" aria-pressed={tab === 'archived'} onClick={() => setTab('archived')}>Arquivados <span className="tab-count">{archived.length}</span></button>
         </div>
       </div>
       <div className="list">

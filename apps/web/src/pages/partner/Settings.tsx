@@ -1,8 +1,9 @@
+import { IconArrowsShuffle, IconRefresh, IconTransitionRight } from '@tabler/icons-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import { errorMessage } from '../../messages';
 import type { Transition } from '../../types';
-import { Field, Notice, PageHeader } from '../../ui';
+import { ChoiceCards, Field, Notice, PageHeader, Panel } from '../../ui';
 
 interface PartnerSettings {
   transition: Transition;
@@ -47,48 +48,65 @@ export function Settings() {
 
   return (
     <>
-      <PageHeader title="Configurações" />
+      <PageHeader title="Configurações" subtitle="Como as TVs do estabelecimento exibem os anúncios. Vale para todas as TVs." />
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      <div className="card">
-        <h2>Exibição na TV</h2>
-        <form className="form" onSubmit={save}>
-          <Field label="Transição entre anúncios">
-            <select value={transition} onChange={(e) => setTransition(e.target.value as Transition)}>
-              <option value="fade">Esmaecer</option>
-              <option value="slide">Deslizar</option>
-              <option value="cut">Corte seco</option>
-            </select>
-          </Field>
-          <Field label="Duração">
-            <select value={String(transitionMs)} onChange={(e) => setTransitionMs(Number(e.target.value))} disabled={transition === 'cut'}>
-              <option value="300">0,3 s</option>
-              <option value="600">0,6 s</option>
-              <option value="1000">1 s</option>
-              <option value="1500">1,5 s</option>
-              <option value="2000">2 s</option>
-            </select>
-          </Field>
-          <Field label="Ordem dos anúncios">
-            <select value={shuffle ? 'shuffle' : 'same'} onChange={(e) => setShuffle(e.target.value === 'shuffle')}>
-              <option value="shuffle">Diferente em cada TV (recomendado)</option>
-              <option value="same">Mesma ordem em todas as TVs</option>
-            </select>
-          </Field>
-          <p className="muted" style={{ margin: 0 }}>
-            Em qualquer ordem, cada assinatura aparece na proporção do seu plano e nunca duas vezes seguidas.
-          </p>
-          <Field label="Buscar anúncios novos a cada">
-            <select value={String(refreshSeconds)} onChange={(e) => setRefreshSeconds(Number(e.target.value))}>
-              <option value="15">15 segundos (testes)</option>
-              <option value="30">30 segundos</option>
-              <option value="60">1 minuto</option>
-              <option value="300">5 minutos (recomendado)</option>
-            </select>
-          </Field>
-          <p className="muted" style={{ margin: 0 }}>Assinaturas e mídias novas aparecem nas TVs dentro desse intervalo, sem recarregar.</p>
-          <div><button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button></div>
-        </form>
-      </div>
+      <form onSubmit={save}>
+        <Panel title="Transição entre anúncios" description="O efeito na troca de um anúncio para o próximo." icon={<IconTransitionRight size={18} />}>
+          <div className="settings-stack">
+            <ChoiceCards<Transition>
+              legend="Efeito"
+              name="transition"
+              value={transition}
+              onChange={setTransition}
+              options={[
+                { value: 'fade', label: 'Esmaecer', hint: 'Um anúncio some enquanto o outro aparece' },
+                { value: 'slide', label: 'Deslizar', hint: 'O próximo entra pela lateral' },
+                { value: 'cut', label: 'Corte seco', hint: 'Troca imediata, sem efeito' },
+              ]}
+            />
+            <Field label="Duração">
+              <select value={String(transitionMs)} onChange={(e) => setTransitionMs(Number(e.target.value))} disabled={transition === 'cut'}>
+                <option value="300">0,3 s</option>
+                <option value="600">0,6 s</option>
+                <option value="1000">1 s</option>
+                <option value="1500">1,5 s</option>
+                <option value="2000">2 s</option>
+              </select>
+            </Field>
+          </div>
+        </Panel>
+        <Panel
+          title="Ordem dos anúncios"
+          description="Em qualquer ordem, cada assinatura aparece na proporção do seu plano e nunca duas vezes seguidas."
+          icon={<IconArrowsShuffle size={18} />}
+        >
+          <ChoiceCards
+            legend="Ordem"
+            name="order"
+            value={shuffle ? 'shuffle' : 'same'}
+            onChange={(v) => setShuffle(v === 'shuffle')}
+            options={[
+              { value: 'shuffle', label: 'Diferente em cada TV', hint: 'Recomendado: quem olha duas TVs não vê o mesmo anúncio ao mesmo tempo' },
+              { value: 'same', label: 'Mesma ordem em todas', hint: 'Todas as TVs seguem a mesma sequência' },
+            ]}
+          />
+        </Panel>
+        <Panel title="Atualização" description="Assinaturas e mídias novas aparecem nas TVs dentro desse intervalo, sem recarregar." icon={<IconRefresh size={18} />}>
+          <div className="settings-stack">
+            <Field label="Buscar anúncios novos a cada">
+              <select value={String(refreshSeconds)} onChange={(e) => setRefreshSeconds(Number(e.target.value))}>
+                <option value="15">15 segundos (testes)</option>
+                <option value="30">30 segundos</option>
+                <option value="60">1 minuto</option>
+                <option value="300">5 minutos (recomendado)</option>
+              </select>
+            </Field>
+          </div>
+        </Panel>
+        <div className="save-bar">
+          <button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button>
+        </div>
+      </form>
     </>
   );
 }

@@ -1,8 +1,9 @@
+import { IconKey, IconPlugConnectedX, IconStethoscope, IconWorldWww } from '@tabler/icons-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api';
 import { errorMessage } from '../../messages';
-import { ConfirmDialog, Notice, PageHeader } from '../../ui';
+import { ConfirmDialog, Notice, PageHeader, Panel } from '../../ui';
 
 interface TvEvent { kind: string; detail?: string; at: string; userAgent: string | null }
 
@@ -23,15 +24,16 @@ function TvDiagnostics() {
   }, []);
   useEffect(load, [load]);
   return (
-    <div className="card">
-      <div className="section-head">
-        <h2>Diagnóstico da TV</h2>
-        <button className="btn" type="button" onClick={load}>Atualizar</button>
-      </div>
+    <Panel
+      title="Diagnóstico da TV"
+      description="Problemas que as TVs relataram ao exibir os anúncios."
+      icon={<IconStethoscope size={18} />}
+      action={<button className="btn" type="button" onClick={load}>Atualizar</button>}
+    >
       {events === null ? (
         <p className="muted">Carregando…</p>
       ) : events.length === 0 ? (
-        <p className="muted">Nenhum problema relatado pelas TVs.</p>
+        <p className="muted" style={{ margin: 0 }}>Nenhum problema relatado pelas TVs.</p>
       ) : (
         <>
           {events[0]?.userAgent && <p className="muted">Navegador da TV: {events[0].userAgent}</p>}
@@ -47,7 +49,7 @@ function TvDiagnostics() {
           </div>
         </>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -123,16 +125,15 @@ export function TvAccount() {
 
   return (
     <>
-      <PageHeader title="Conta da TV" />
-      <p className="muted">
-        Transição, frequência de atualização e ordem dos anúncios ficam em <Link to="/parceiro/configuracoes">Configurações</Link>.
-      </p>
+      <PageHeader
+        title="Conta da TV"
+        subtitle={<>Como as TVs do estabelecimento entram no player. Transição, atualização e ordem dos anúncios ficam em <Link to="/parceiro/configuracoes">Configurações</Link>.</>}
+      />
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      <div className="card">
-        <h2>Acesso direto</h2>
+      <Panel title="Acesso direto" description="A TV entra só abrindo o endereço, sem código." icon={<IconWorldWww size={18} />}>
         <label className="check">
           <input type="checkbox" checked={open} disabled={busy} onChange={(e) => toggleOpen(e.target.checked)} />
-          Acesso direto: a TV entra só abrindo o endereço, sem código
+          Ligar acesso direto
         </label>
         {open && slug && (
           <div className="tv-code-link" style={{ marginTop: 8 }}>
@@ -145,10 +146,9 @@ export function TvAccount() {
           Prático para testes e para digitar com o controle remoto. Enquanto estiver ligado, qualquer pessoa com o endereço pode
           abrir o player deste estabelecimento; desligue quando terminar de configurar as TVs.
         </p>
-      </div>
-      <div className="card">
-        <h2>Conectar uma TV com código</h2>
-        <p>
+      </Panel>
+      <Panel title="Conectar uma TV com código" description="O jeito seguro de conectar: um código de uso único." icon={<IconKey size={18} />}>
+        <p style={{ marginTop: 0 }}>
           Na TV, abra o navegador no link de acesso — ou abra <strong>{window.location.origin}/player</strong> e digite o código.
           Não é preciso usuário nem senha.
         </p>
@@ -170,13 +170,15 @@ export function TvAccount() {
         <button className="btn btn-primary" type="button" disabled={busy} onClick={generateCode}>
           {codeSet ? 'Gerar novo código' : 'Gerar código de acesso'}
         </button>
-      </div>
+      </Panel>
       <TvDiagnostics />
-      <div className="card">
-        <h2>TVs conectadas</h2>
-        <p className="muted">Se um código vazou ou uma TV saiu do estabelecimento, desconecte todas e conecte de novo com um código novo.</p>
+      <Panel
+        title="TVs conectadas"
+        description="Se um código vazou ou uma TV saiu do estabelecimento, desconecte todas e conecte de novo com um código novo."
+        icon={<IconPlugConnectedX size={18} />}
+      >
         <button className="btn btn-danger" type="button" disabled={busy} onClick={() => setRevoking(true)}>Desconectar todas as TVs</button>
-      </div>
+      </Panel>
       <ConfirmDialog
         open={revoking}
         title="Desconectar todas as TVs"

@@ -113,12 +113,59 @@ export function Notice({ kind, children }: { kind: 'error' | 'ok' | 'info'; chil
   );
 }
 
-export function PageHeader({ title, action }: { title: string; action?: ReactNode }) {
+export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
   return (
     <div className="page-header">
-      <h1>{title}</h1>
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p className="page-subtitle">{subtitle}</p>}
+      </div>
       {action}
     </div>
+  );
+}
+
+/** A titled section of a page: heading, optional one-line explanation and action, then content. */
+export function Panel({ title, description, icon, action, children, className = '' }: {
+  title: string; description?: ReactNode; icon?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  const id = useId();
+  return (
+    <section className={`panel ${className}`.trim()} aria-labelledby={id}>
+      <div className="panel-head">
+        {icon && <span className="panel-icon" aria-hidden="true">{icon}</span>}
+        <div className="panel-title">
+          <h2 id={id}>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** Radio options shown as selectable cards, each with an optional hint. */
+export function ChoiceCards<T extends string>({ legend, name, value, options, onChange, disabled }: {
+  legend: string; name: string; value: T; options: { value: T; label: string; hint?: string; icon?: ReactNode }[];
+  onChange: (v: T) => void; disabled?: boolean;
+}) {
+  return (
+    <fieldset className="choices" disabled={disabled}>
+      <legend>{legend}</legend>
+      <div className="choice-grid">
+        {options.map((o) => (
+          <label key={o.value} className={`choice${value === o.value ? ' is-on' : ''}`}>
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
+            {o.icon && <span className="choice-icon" aria-hidden="true">{o.icon}</span>}
+            <span className="choice-text">
+              <strong>{o.label}</strong>
+              {o.hint && <span>{o.hint}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

@@ -89,13 +89,17 @@ export function formatDocument(d: string | null): string {
 
 export const PERIOD_LABEL: Record<number, string> = { 1: 'Mensal', 3: 'Trimestral', 6: 'Semestral', 12: 'Anual' };
 
+/** Price and period apart, for a large price with a small period: { "R$ 300,00", "/mês" }; zero means "ask". */
+export function planPriceParts(cents: number, months: number): { value: string; period: string } {
+  if (cents === 0) return { value: 'Sob consulta', period: '' };
+  const period = months === 1 ? '/mês' : months === 12 ? '/ano' : ` por ${months} meses`;
+  return { value: BRL.format(cents / 100), period };
+}
+
 /** "R$ 300,00/mês", "R$ 3.600,00/ano", "R$ 1.500,00 por 6 meses"; zero means "ask". */
 export function formatPlanPrice(cents: number, months: number): string {
-  if (cents === 0) return 'Sob consulta';
-  const value = BRL.format(cents / 100);
-  if (months === 1) return `${value}/mês`;
-  if (months === 12) return `${value}/ano`;
-  return `${value} por ${months} meses`;
+  const { value, period } = planPriceParts(cents, months);
+  return value + period;
 }
 
 export function planLimits(p: { maxVideos: number; maxImages: number; maxVideoSeconds: number }): string {

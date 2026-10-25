@@ -111,12 +111,15 @@ describe('ad plans', () => {
     renderAt('/parceiro/planos');
     expect(await screen.findByRole('heading', { name: 'Planos de anúncio' })).toBeTruthy();
     expect(await screen.findByText('Ouro')).toBeTruthy();
-    expect(screen.getByText(/300,00\/mês/)).toBeTruthy();
-    expect(screen.getByText('Até 2 vídeos de até 30 s · até 3 imagens')).toBeTruthy();
+    const card = screen.getByRole('heading', { name: 'Ouro' }).closest('article')!;
+    expect(card.textContent).toMatch(/R\$\s300,00\/mês/);
+    expect(within(card).getByText('2 vídeos de até 30 s')).toBeTruthy();
+    expect(within(card).getByText('3 imagens')).toBeTruthy();
+    expect(within(card).getByText('Frequência alta')).toBeTruthy();
     expect(screen.queryByText('Antigo')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Arquivar Ouro' }));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/api/partner/plans/pl1/archive')).toBe(true);
-    await userEvent.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await userEvent.click(screen.getByRole('button', { name: /Arquivados/ }));
     expect(await screen.findByText('Antigo')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reativar Ouro' })).toBeTruthy();
   });
@@ -130,12 +133,16 @@ describe('ad plans', () => {
     renderAt('/parceiro/planos');
     await userEvent.click(await screen.findByRole('button', { name: 'Novo plano' }));
     await userEvent.type(screen.getByLabelText('Nome do plano'), 'Prata');
-    await userEvent.selectOptions(screen.getByLabelText('Frequência'), 'medium');
+    await userEvent.click(screen.getByLabelText(/Média/));
     await userEvent.clear(screen.getByLabelText('Vídeos'));
     await userEvent.type(screen.getByLabelText('Vídeos'), '2');
     await userEvent.clear(screen.getByLabelText('Imagens'));
     await userEvent.type(screen.getByLabelText('Imagens'), '0');
     await userEvent.type(screen.getByLabelText('Valor (R$)'), '1.250,50');
+    const preview = screen.getByRole('complementary', { name: 'Prévia do plano' });
+    expect(within(preview).getByRole('heading', { name: 'Prata' })).toBeTruthy();
+    expect(within(preview).getByText('Sem imagens')).toBeTruthy();
+    expect(within(preview).getByText('Frequência média')).toBeTruthy();
     await userEvent.selectOptions(screen.getByLabelText('Período'), '3');
     await userEvent.click(screen.getByRole('button', { name: 'Criar plano' }));
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
@@ -215,7 +222,7 @@ describe('TV account', () => {
       'PATCH /api/partner/settings': (b: unknown) => ({ partner: { id: 'p1', slug: 'ironberg', ...(b as object) } }),
     });
     renderAt('/parceiro/tv');
-    await userEvent.click(await screen.findByLabelText(/Acesso direto/));
+    await userEvent.click(await screen.findByLabelText('Ligar acesso direto'));
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ playerOpen: true });
     expect(await screen.findByText(`${window.location.origin}/player/ironberg`)).toBeTruthy();
   });
@@ -255,14 +262,13 @@ describe('partner settings', () => {
       'PATCH /api/partner/settings': (b: unknown) => ({ partner: { id: 'p1', slug: 'ironberg', ...(b as object) } }),
     });
     renderAt('/parceiro/configuracoes');
-    const type = await screen.findByLabelText('Transição entre anúncios');
-    await waitFor(() => expect((type as HTMLSelectElement).value).toBe('fade'));
+    await waitFor(() => expect((screen.getByLabelText(/Esmaecer/) as HTMLInputElement).checked).toBe(true));
     expect((screen.getByLabelText('Buscar anúncios novos a cada') as HTMLSelectElement).value).toBe('300');
-    expect((screen.getByLabelText('Ordem dos anúncios') as HTMLSelectElement).value).toBe('shuffle');
-    await userEvent.selectOptions(type, 'slide');
+    expect((screen.getByLabelText(/Diferente em cada TV/) as HTMLInputElement).checked).toBe(true);
+    await userEvent.click(screen.getByLabelText(/Deslizar/));
     await userEvent.selectOptions(screen.getByLabelText('Duração'), '1000');
     await userEvent.selectOptions(screen.getByLabelText('Buscar anúncios novos a cada'), '15');
-    await userEvent.selectOptions(screen.getByLabelText('Ordem dos anúncios'), 'same');
+    await userEvent.click(screen.getByLabelText(/Mesma ordem em todas/));
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ transition: 'slide', transitionMs: 1000, refreshSeconds: 15, shuffle: false });
     expect(await screen.findByText('Configurações salvas. As TVs aplicam na próxima busca por anúncios.')).toBeTruthy();
