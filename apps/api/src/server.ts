@@ -4,6 +4,7 @@ import { ensureAdmin } from './bootstrap';
 import { loadConfig } from './config';
 import { createDb } from './db/client';
 import { loggerOptions } from './logger';
+import { startInstagramUpkeep } from './instagram/upkeep';
 import { findFfmpeg } from './media/tv-optimize';
 import { LocalStorage } from './storage/local';
 
@@ -42,9 +43,12 @@ if (config.adminEmail && config.adminPassword) {
   app.log.info({ result }, 'admin bootstrap');
 }
 
+let stopInstagramUpkeep: (() => void) | undefined;
+
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, async () => {
     app.log.info({ signal }, 'shutting down');
+    stopInstagramUpkeep?.();
     await app.close();
     await database.close();
     process.exit(0);
@@ -55,3 +59,5 @@ await app.listen({ port: config.port, host: config.host });
 app.log.info({ tvOptimize: Boolean(app.tvOptimizer) }, 'tv optimization');
 // Videos uploaded before the optimizer existed (or while it was off) are processed in the background.
 void app.tvOptimizer?.backfill().catch((err) => app.log.error({ err }, 'tv optimization backfill'));
+// Keeps the partners' Instagram tokens renewed (instagram/upkeep.ts).
+if (config.instagram) stopInstagramUpkeep = startInstagramUpkeep(app.log, database.db, config.instagram, fetch);
