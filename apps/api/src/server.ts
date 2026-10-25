@@ -26,6 +26,7 @@ const app = await buildApp({
   storage,
   // TV-optimized copies of videos need ffmpeg (installed in the Docker image); without it videos play as uploaded.
   ffmpeg: process.env.TV_OPTIMIZE === 'off' ? null : findFfmpeg(),
+  instagram: config.instagram,
   uploadLimits: {
     maxImageBytes: config.maxImageMb * 1024 * 1024,
     maxVideoBytes: config.maxVideoMb * 1024 * 1024,

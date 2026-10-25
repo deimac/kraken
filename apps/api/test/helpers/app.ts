@@ -3,13 +3,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app';
+import type { InstagramConfig } from '../../src/config';
 import type { Db } from '../../src/db/client';
 import { LocalStorage } from '../../src/storage/local';
 import { createTestDb } from './db';
 import { createPartner, createUser, login } from './fixtures';
 
 export async function createTestApp(
-  opts: { maxImageBytes?: number; maxVideoBytes?: number; minFreeBytes?: number; uploadsPerHour?: number; ffmpeg?: string } = {},
+  opts: {
+    maxImageBytes?: number;
+    maxVideoBytes?: number;
+    minFreeBytes?: number;
+    uploadsPerHour?: number;
+    ffmpeg?: string;
+    instagram?: InstagramConfig | null;
+    fetch?: typeof fetch;
+  } = {},
 ) {
   const { db, close: closeDb } = await createTestDb();
   const dir = await mkdtemp(join(tmpdir(), 'kraken-app-'));
@@ -20,6 +29,8 @@ export async function createTestApp(
     db,
     storage,
     ffmpeg: opts.ffmpeg,
+    instagram: opts.instagram,
+    fetch: opts.fetch,
     uploadLimits: {
       maxImageBytes: opts.maxImageBytes ?? 1024 * 1024,
       maxVideoBytes: opts.maxVideoBytes ?? 4 * 1024 * 1024,
