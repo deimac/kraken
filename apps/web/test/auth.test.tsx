@@ -84,14 +84,15 @@ describe('safeReturnPath', () => {
 
   it('shows the role and the partner/advertiser name of the logged-in user', async () => {
     for (const [user, path, role, name] of [
-      [adminUser, '/admin/inicio', 'Administrador do sistema', 'Kraken Ads'],
+      [adminUser, '/admin/inicio', 'Admin', null],
       [{ ...partnerUser, orgName: 'Academia Teste' }, '/parceiro/assinaturas', 'Parceiro', 'Academia Teste'],
       [{ ...advertiserUser, orgName: 'Maria Teste' }, '/anunciante/assinaturas', 'Anunciante', 'Maria Teste'],
     ] as const) {
       mockApi({ 'GET /api/auth/me': { user }, 'GET /api/campaigns': empty });
       const { unmount } = renderAt(path);
       const badge = (await screen.findByText(role)).closest('.role-badge') as HTMLElement;
-      expect(within(badge).getByText(name)).toBeTruthy();
+      if (name) expect(within(badge).getByText(name)).toBeTruthy();
+      else expect(badge.querySelector('.role-text span')).toBeNull();
       unmount();
     }
   });

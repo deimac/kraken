@@ -34,21 +34,20 @@ const NAV: Record<Exclude<Role, 'player'>, { to: string; label: string; icon: Re
 };
 
 const ROLE_INFO: Record<Exclude<Role, 'player'>, { label: string; icon: ReactNode }> = {
-  admin: { label: 'Administrador do sistema', icon: <IconShieldCheck size={20} /> },
-  partner_user: { label: 'Parceiro', icon: <IconBuildingCommunity size={20} /> },
-  advertiser: { label: 'Anunciante', icon: <IconAd2 size={20} /> },
+  admin: { label: 'Admin', icon: <IconShieldCheck size={16} /> },
+  partner_user: { label: 'Parceiro', icon: <IconBuildingCommunity size={16} /> },
+  advertiser: { label: 'Anunciante', icon: <IconAd2 size={16} /> },
 };
 
 /** Which area the user is in and for whom: role, its icon and the partner/advertiser name. */
 export function RoleBadge({ role, orgName }: { role: Exclude<Role, 'player'>; orgName?: string | null }) {
   const info = ROLE_INFO[role];
-  const name = role === 'admin' ? 'Kraken Ads' : orgName;
   return (
     <div className={`role-badge role-${role}`}>
       <span className="role-icon" aria-hidden="true">{info.icon}</span>
       <div className="role-text">
         <strong>{info.label}</strong>
-        {name && <span>{name}</span>}
+        {orgName && <span>{orgName}</span>}
       </div>
     </div>
   );
@@ -61,7 +60,6 @@ export function Layout({ role }: { role: Exclude<Role, 'player'> }) {
     <div className="shell">
       <nav className="side" aria-label="Menu principal">
         <div className="brand"><img className="brand-mark" src="/kraken-symbol.png" alt="" />Kraken Ads</div>
-        <RoleBadge role={role} orgName={user?.orgName} />
         {NAV[role].map((item) => (
           <NavLink key={item.to} to={item.to} className="nav-link">
             {item.icon}
@@ -69,6 +67,7 @@ export function Layout({ role }: { role: Exclude<Role, 'player'> }) {
           </NavLink>
         ))}
         <div className="side-foot">
+          <RoleBadge role={role} orgName={user?.orgName} />
           <span>{user?.email}</span>
           <div className="side-actions">
             <ThemeToggle />
