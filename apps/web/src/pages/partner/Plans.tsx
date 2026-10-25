@@ -1,19 +1,20 @@
-import { IconArchive, IconArchiveOff, IconEdit, IconPhoto, IconPlus, IconTags, IconVideo, IconX } from '@tabler/icons-react';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { IconArchive, IconArchiveOff, IconEdit, IconPlus, IconTags, IconTrash, IconX } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, ApiError } from '../../api';
-import { FREQUENCY_LABEL, PERIOD_LABEL, centsToInput, parseMoney, planPriceParts } from '../../format';
+import { FREQUENCY_LABEL, PERIOD_LABEL, centsToInput, parseMoney } from '../../format';
 import { errorMessage } from '../../messages';
 import type { FrequencyLevel, Plan } from '../../types';
+import { PlanCard, type PlanView } from '../../PlanCard';
 import { ChoiceCards, EmptyState, Field, IconButton, Notice, PageHeader } from '../../ui';
 
 interface FormState {
-  name: string; description: string; frequencyLevel: FrequencyLevel; maxVideos: string; maxImages: string;
+  name: string; description: string; benefits: string[]; frequencyLevel: FrequencyLevel; maxVideos: string; maxImages: string;
   maxVideoSeconds: string; price: string; periodMonths: string;
 }
-const EMPTY: FormState = { name: '', description: '', frequencyLevel: 'low', maxVideos: '1', maxImages: '1', maxVideoSeconds: '30', price: '', periodMonths: '1' };
+const EMPTY: FormState = { name: '', description: '', benefits: [], frequencyLevel: 'low', maxVideos: '1', maxImages: '1', maxVideoSeconds: '30', price: '', periodMonths: '1' };
 
 const fromPlan = (p: Plan): FormState => ({
-  name: p.name, description: p.description, frequencyLevel: p.frequencyLevel, maxVideos: String(p.maxVideos), maxImages: String(p.maxImages),
+  name: p.name, description: p.description, benefits: p.benefits ?? [], frequencyLevel: p.frequencyLevel, maxVideos: String(p.maxVideos), maxImages: String(p.maxImages),
   maxVideoSeconds: String(p.maxVideoSeconds), price: centsToInput(p.priceCents), periodMonths: String(p.periodMonths),
 });
 
@@ -24,48 +25,68 @@ const FREQUENCY_HINT: Record<FrequencyLevel, string> = {
   medium: 'Equilíbrio entre preço e presença',
   high: 'Aparece mais vezes na fila',
 };
-const FREQUENCY_BARS: Record<FrequencyLevel, number> = { low: 1, medium: 2, high: 3 };
+const MAX_BENEFITS = 8;
+const SUGGESTIONS = [
+  'Anúncios 24/7',
+  'Seu anúncio em todas as TVs do estabelecimento',
+  'Mais de 1.000 pessoas por dia vendo seu anúncio',
+  'Troque as mídias quando quiser',
+  'Relatório de exibições',
+];
 
-/** Three rising bars, filled up to the plan's frequency. */
-function FrequencySignal({ level }: { level: FrequencyLevel }) {
+/** The plan's selling points, in order. Suggestions fill the field so the partner can adjust numbers before adding. */
+function BenefitsEditor({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const full = value.length >= MAX_BENEFITS;
+  function add() {
+    const text = draft.trim();
+    if (!text || full || value.includes(text)) return;
+    onChange([...value, text]);
+    setDraft('');
+  }
   return (
-    <span className="freq">
-      <span className="freq-bars" aria-hidden="true">
-        {[1, 2, 3].map((n) => <span key={n} className={n <= FREQUENCY_BARS[level] ? 'on' : ''} />)}
-      </span>
-      Frequência {FREQUENCY_LABEL[level].toLowerCase()}
-    </span>
-  );
-}
-
-type PlanView = Pick<Plan, 'name' | 'description' | 'frequencyLevel' | 'maxVideos' | 'maxImages' | 'maxVideoSeconds' | 'priceCents' | 'periodMonths'>;
-
-/** A plan as advertisers see it: price, what it covers and how often it shows. Also the live preview of the editor. */
-export function PlanCard({ plan: p, off, actions }: { plan: PlanView; off?: boolean; actions?: ReactNode }) {
-  const price = planPriceParts(p.priceCents, p.periodMonths);
-  return (
-    <article className={`plan-card${off ? ' plan-off' : ''}`}>
-      <div className="plan-top">
-        <h3>{p.name || 'Nome do plano'}</h3>
-        <FrequencySignal level={p.frequencyLevel} />
+    <fieldset className="form-section">
+      <legend>Benefícios</legend>
+      <p className="muted field-hint">O que faz o anunciante escolher este plano. Aparecem no card do plano, na ordem abaixo.</p>
+      {value.length > 0 && (
+        <ul className="benefit-list">
+          {value.map((b, i) => (
+            <li key={b}>
+              <span>{b}</span>
+              <button type="button" className="btn-icon" aria-label={`Remover benefício ${b}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                <IconTrash size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="benefit-add">
+        <input
+          ref={inputRef}
+          aria-label="Novo benefício"
+          value={draft}
+          maxLength={80}
+          disabled={full}
+          placeholder={full ? `Máximo de ${MAX_BENEFITS} benefícios` : 'Ex.: Mais de 10 TVs passando seu anúncio'}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button type="button" className="btn" onClick={add} disabled={full || !draft.trim()}><IconPlus size={16} />Adicionar</button>
       </div>
-      <div className="plan-price">
-        <strong>{price.value}</strong>
-        {price.period && <span>{price.period}</span>}
-      </div>
-      <ul className="plan-features">
-        <li className={p.maxVideos > 0 ? '' : 'is-off'}>
-          <IconVideo size={16} aria-hidden="true" />
-          {p.maxVideos > 0 ? `${p.maxVideos} ${p.maxVideos === 1 ? 'vídeo' : 'vídeos'} de até ${p.maxVideoSeconds} s` : 'Sem vídeos'}
-        </li>
-        <li className={p.maxImages > 0 ? '' : 'is-off'}>
-          <IconPhoto size={16} aria-hidden="true" />
-          {p.maxImages > 0 ? `${p.maxImages} ${p.maxImages === 1 ? 'imagem' : 'imagens'}` : 'Sem imagens'}
-        </li>
-      </ul>
-      {p.description && <p className="plan-desc">{p.description}</p>}
-      {actions && <div className="plan-actions">{actions}</div>}
-    </article>
+      {!full && (
+        <div className="benefit-suggestions" aria-label="Sugestões">
+          {SUGGESTIONS.filter((s) => !value.includes(s)).map((s) => (
+            <button key={s} type="button" className="suggestion" onClick={() => { setDraft(s); inputRef.current?.focus(); }}>{s}</button>
+          ))}
+        </div>
+      )}
+    </fieldset>
   );
 }
 
@@ -114,6 +135,7 @@ export function Plans() {
       name: form.name, frequencyLevel: form.frequencyLevel, maxVideos: Number(form.maxVideos), maxImages: Number(form.maxImages),
       maxVideoSeconds: Number(form.maxVideoSeconds), priceCents: priceCents ?? 0, periodMonths: Number(form.periodMonths),
     };
+    if (editing !== 'new' || form.benefits.length) body.benefits = form.benefits;
     if (editing !== 'new' || form.description.trim()) body.description = form.description;
     try {
       if (editing === 'new') {
@@ -137,7 +159,7 @@ export function Plans() {
   const archived = plans.filter((p) => p.active === false);
   const shown = tab === 'active' ? active : archived;
   const preview: PlanView = {
-    name: form.name.trim(), description: form.description.trim(), frequencyLevel: form.frequencyLevel,
+    name: form.name.trim(), description: form.description.trim(), benefits: form.benefits, frequencyLevel: form.frequencyLevel,
     maxVideos: Number(form.maxVideos) || 0, maxImages: Number(form.maxImages) || 0, maxVideoSeconds: Number(form.maxVideoSeconds) || 0,
     priceCents: parseMoney(form.price) ?? 0, periodMonths: Number(form.periodMonths),
   };
@@ -180,6 +202,7 @@ export function Plans() {
                   <Field label="Imagens"><input type="number" min={0} max={50} value={form.maxImages} onChange={set('maxImages')} required /></Field>
                 </div>
               </fieldset>
+              <BenefitsEditor value={form.benefits} onChange={(benefits) => setForm((f) => ({ ...f, benefits }))} />
               <ChoiceCards
                 legend="Frequência"
                 name="frequencyLevel"

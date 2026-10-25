@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../api';
-import { FREQUENCY_LABEL, formatPlanPrice, isoDay, periodEnd, planLimits, toApiRange } from '../../format';
+import { isoDay, periodEnd, toApiRange } from '../../format';
+import { PlanCard } from '../../PlanCard';
 import { errorMessage } from '../../messages';
 import type { Advertiser, Campaign, Plan } from '../../types';
 import { Field, Notice, PageHeader } from '../../ui';
@@ -85,13 +86,8 @@ export function SubscriptionForm({ base }: { base: Base }) {
           </Field>
         </div>
         {plan && (
-          <div className="plan-card plan-summary">
-            <div className="plan-head">
-              <strong>{plan.name}</strong>
-              <span className="chip">Frequência {FREQUENCY_LABEL[plan.frequencyLevel].toLowerCase()}</span>
-            </div>
-            <div className="plan-price">{formatPlanPrice(plan.priceCents, plan.periodMonths)}</div>
-            <div className="plan-limits">{planLimits(plan)}</div>
+          <div className="plan-summary">
+            <PlanCard plan={plan} />
           </div>
         )}
         <div className="form-row">

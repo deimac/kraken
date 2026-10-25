@@ -189,6 +189,16 @@ describe('plan limits and pricing', () => {
     const id = (await req('POST', '/api/partner/plans', s.gerenteA, { name: 'Só vídeo', frequencyLevel: 'low', maxVideos: 1, maxImages: 0 })).json().plan.id;
     expect((await req('PATCH', `/api/partner/plans/${id}`, s.gerenteA, { maxVideos: 0 })).json().error).toBe('invalid_limits');
     expect((await req('PATCH', `/api/partner/plans/${id}`, s.gerenteA, { name: 'Só vídeo 2' })).json().plan.name).toBe('Só vídeo 2');
+    expect((await req('POST', '/api/partner/plans', s.gerenteA, { name: 'Z', frequencyLevel: 'low', benefits: Array(9).fill('x') })).statusCode).toBe(400);
+    expect((await req('POST', '/api/partner/plans', s.gerenteA, { name: 'Z', frequencyLevel: 'low', benefits: ['x'.repeat(81)] })).statusCode).toBe(400);
+  });
+
+  it('keeps the plan benefits in order', async () => {
+    const created = (await req('POST', '/api/partner/plans', s.gerenteA, { name: 'Com benefícios', frequencyLevel: 'low' })).json().plan;
+    expect(created.benefits).toEqual([]);
+    const benefits = [' Anúncios 24/7 ', 'Mais de 1.000 alunos por dia'];
+    const updated = (await req('PATCH', `/api/partner/plans/${created.id}`, s.gerenteA, { benefits })).json().plan;
+    expect(updated.benefits).toEqual(['Anúncios 24/7', 'Mais de 1.000 alunos por dia']);
   });
 
   it('archives and unarchives, hiding archived plans from new campaigns', async () => {

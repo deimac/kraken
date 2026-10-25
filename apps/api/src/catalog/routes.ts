@@ -40,6 +40,7 @@ const Limit = z.number().int().min(0).max(50);
 const PlanFields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).optional(),
+  benefits: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
   frequencyLevel: z.enum(FREQUENCY_LEVELS),
   maxVideos: Limit.optional(),
   maxImages: Limit.optional(),
@@ -55,7 +56,7 @@ const UpdatePlan = z.object({ ...PlanFields, active: z.boolean() }).partial().st
 const IdParams = z.object({ id: z.uuid() });
 
 export const PUBLIC_PLAN = {
-  id: plans.id, name: plans.name, description: plans.description, frequencyLevel: plans.frequencyLevel,
+  id: plans.id, name: plans.name, description: plans.description, benefits: plans.benefits, frequencyLevel: plans.frequencyLevel,
   maxVideos: plans.maxVideos, maxImages: plans.maxImages, maxVideoSeconds: plans.maxVideoSeconds,
   priceCents: plans.priceCents, periodMonths: plans.periodMonths,
 };

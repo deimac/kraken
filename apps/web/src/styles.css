@@ -188,6 +188,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .sub-plan-name { font-size: 15px; line-height: 40px; }
 .sub-plan-name strong { font-size: 17px; }
 .sub-plan-desc { margin: -6px 0 0; color: var(--muted); max-width: 60ch; }
+.sub-benefits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.sub-benefits li { display: inline-flex; align-items: center; gap: 6px; }
+.sub-benefits svg { color: var(--accent); flex: none; }
 .sub-price { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
 .sub-price strong { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .sub-period { margin: 18px 0 0; }
@@ -296,6 +299,19 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .panel-title p { margin: 2px 0 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
 .panel-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .field-hint { margin: 0; font-size: 12px; }
+
+.plan-benefits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.plan-benefits li { display: flex; align-items: flex-start; gap: 8px; }
+.plan-benefits svg { color: var(--accent); flex: none; margin-top: 1px; }
+.benefit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.benefit-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--soft); }
+.benefit-list li span { min-width: 0; overflow-wrap: anywhere; }
+.benefit-add { display: flex; gap: 8px; }
+.benefit-add input { flex: 1; min-width: 0; }
+.benefit-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.suggestion { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 99px; border: 1px dashed var(--border); background: transparent; color: var(--muted); cursor: pointer; }
+.suggestion:hover { border-color: var(--accent); color: var(--accent); }
+.suggestion:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Choice cards: radio options as cards. */
 .choices { border: 0; padding: 0; margin: 0; min-width: 0; }

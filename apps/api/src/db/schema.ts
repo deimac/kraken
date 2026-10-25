@@ -164,6 +164,8 @@ export const plans = pgTable(
     partnerId: uuid('partner_id').notNull().references(() => partners.id, { onDelete: 'restrict' }),
     name: text('name').notNull(),
     description: text('description').notNull().default(''),
+    // Selling points shown on the plan card ("Anúncios 24/7", "Mais de 1.000 alunos por dia"), in order.
+    benefits: text('benefits').array().notNull().default(sql`'{}'::text[]`),
     frequencyLevel: text('frequency_level', { enum: FREQUENCY_LEVELS }).notNull(),
     active: boolean('active').notNull().default(true), // false = archived
     maxVideos: integer('max_videos').notNull().default(1),

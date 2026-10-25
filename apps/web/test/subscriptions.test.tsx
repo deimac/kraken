@@ -56,7 +56,8 @@ describe('creating a subscription', () => {
     await screen.findByRole('option', { name: 'Ouro' });
     await userEvent.selectOptions(screen.getByLabelText('Anunciante'), 'a1');
     await userEvent.selectOptions(screen.getByLabelText('Plano'), 'pl1');
-    expect(screen.getByText('Até 2 vídeos de até 30 s · até 1 imagem')).toBeTruthy();
+    expect(screen.getByText('2 vídeos de até 30 s')).toBeTruthy();
+    expect(screen.getByText('1 imagem')).toBeTruthy();
     const start = screen.getByLabelText('Primeiro dia');
     await userEvent.clear(start);
     await userEvent.type(start, '2026-11-01');

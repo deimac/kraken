@@ -29,7 +29,7 @@ export interface AdvertiserDetail {
   campaigns: { id: string; name: string; status: CampaignStatus; effectiveStatus: EffectiveStatus; startsAt: string; endsAt: string }[];
 }
 export interface Plan {
-  id: string; name: string; description: string; frequencyLevel: FrequencyLevel; active?: boolean;
+  id: string; name: string; description: string; benefits: string[]; frequencyLevel: FrequencyLevel; active?: boolean;
   maxVideos: number; maxImages: number; maxVideoSeconds: number; priceCents: number; periodMonths: number;
 }
 /** A commercial campaign is a "subscription" (assinatura) in the panel: advertiser + plan + period, with pieces. */
@@ -47,7 +47,7 @@ export interface Piece {
 export interface Review { action: string; reason: string | null; mediaId: string | null; createdAt: string }
 export interface CampaignDetail {
   campaign: Campaign;
-  plan: Pick<Plan, 'id' | 'name' | 'description' | 'frequencyLevel' | 'maxVideos' | 'maxImages' | 'maxVideoSeconds' | 'periodMonths'> | null;
+  plan: Pick<Plan, 'id' | 'name' | 'description' | 'benefits' | 'frequencyLevel' | 'maxVideos' | 'maxImages' | 'maxVideoSeconds' | 'periodMonths'> | null;
   pieces: Piece[]; usage: { videos: number; images: number }; reviews: Review[]; totalPlays: number;
 }
 export type InstitutionalCampaign = Omit<Campaign, 'pieces'> & { pieces: Piece[] };

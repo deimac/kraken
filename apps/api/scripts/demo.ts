@@ -78,8 +78,8 @@ await db.insert(schema.users).values([
 const [bronze, ouro] = await db
   .insert(schema.plans)
   .values([
-    { partnerId: partner!.id, name: 'Bronze', frequencyLevel: 'low', description: 'Presença básica', maxVideos: 1, maxImages: 2, maxVideoSeconds: 15, priceCents: 15000, periodMonths: 1 },
-    { partnerId: partner!.id, name: 'Ouro', frequencyLevel: 'high', description: 'Mais exibições', maxVideos: 2, maxImages: 3, maxVideoSeconds: 30, priceCents: 360000, periodMonths: 12 },
+    { partnerId: partner!.id, name: 'Bronze', frequencyLevel: 'low', description: 'Presença básica', benefits: ['Anúncios 24/7', 'Seu anúncio em todas as TVs da academia'], maxVideos: 1, maxImages: 2, maxVideoSeconds: 15, priceCents: 15000, periodMonths: 1 },
+    { partnerId: partner!.id, name: 'Ouro', frequencyLevel: 'high', description: 'Mais exibições', benefits: ['Anúncios 24/7', 'Mais de 1.000 alunos por dia vendo seu anúncio', 'Troque as mídias quando quiser'], maxVideos: 2, maxImages: 3, maxVideoSeconds: 30, priceCents: 360000, periodMonths: 12 },
   ])
   .returning();
 

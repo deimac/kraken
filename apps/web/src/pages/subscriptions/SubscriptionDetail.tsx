@@ -1,5 +1,5 @@
 import {
-  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconChartBar, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
+  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconChartBar, IconCircleCheckFilled, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
   IconRosetteDiscountCheck, IconTrash, IconUpload, IconVideo, IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
@@ -209,6 +209,11 @@ export function SubscriptionDetail({ base }: { base: Base }) {
                 <div>
                   <div className="sub-plan-name">Plano <strong>{plan.name}</strong>{isPartner && c.advertiserName && <span className="muted"> · {c.advertiserName}</span>}</div>
                   {plan.description && <p className="sub-plan-desc">{plan.description}</p>}
+                  {plan.benefits && plan.benefits.length > 0 && (
+                    <ul className="sub-benefits">
+                      {plan.benefits.map((b, i) => <li key={i}><IconCircleCheckFilled size={14} aria-hidden="true" />{b}</li>)}
+                    </ul>
+                  )}
                 </div>
               </div>
             )}

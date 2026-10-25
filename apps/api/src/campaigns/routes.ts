@@ -171,7 +171,7 @@ export const campaignRoutes: FastifyPluginAsync<{ db: Db; storage?: LocalStorage
     const [adv] = await db.select({ name: advertisers.name }).from(advertisers).where(eq(advertisers.id, c.advertiserId!));
     const [plan] = await db
       .select({
-        id: plans.id, name: plans.name, description: plans.description, frequencyLevel: plans.frequencyLevel,
+        id: plans.id, name: plans.name, description: plans.description, benefits: plans.benefits, frequencyLevel: plans.frequencyLevel,
         maxVideos: plans.maxVideos, maxImages: plans.maxImages, maxVideoSeconds: plans.maxVideoSeconds, periodMonths: plans.periodMonths,
       })
       .from(plans)

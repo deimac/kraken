@@ -151,6 +151,25 @@ describe('ad plans', () => {
     expect(await screen.findByText('Prata')).toBeTruthy();
   });
 
+  it('adds benefits, from a suggestion or typed, and shows them in the preview', async () => {
+    const calls = mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/partner/plans': { plans: [plan()] },
+      'PATCH /api/partner/plans/pl1': (b: unknown) => ({ plan: plan(b as object) }),
+    });
+    renderAt('/parceiro/planos');
+    await userEvent.click(await screen.findByRole('button', { name: 'Editar Ouro' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Anúncios 24/7' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }));
+    await userEvent.type(screen.getByLabelText('Novo benefício'), 'Mais de 1.000 alunos vendo seu anúncio{Enter}');
+    const preview = screen.getByRole('complementary', { name: 'Prévia do plano' });
+    expect(within(preview).getByText('Anúncios 24/7')).toBeTruthy();
+    expect(within(preview).getByText('Mais de 1.000 alunos vendo seu anúncio')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Remover benefício Anúncios 24/7' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar plano' }));
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ benefits: ['Mais de 1.000 alunos vendo seu anúncio'] });
+  });
+
   it('shows limit errors inside the form without calling the API', async () => {
     const calls = mockApi({ 'GET /api/auth/me': { user: partnerUser }, 'GET /api/partner/plans': { plans: [] } });
     renderAt('/parceiro/planos');

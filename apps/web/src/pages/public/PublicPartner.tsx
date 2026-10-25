@@ -2,10 +2,11 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../../api';
 import { useAuth } from '../../auth';
-import { FREQUENCY_LABEL, digits, formatPlanPrice, maskDocument, maskPhone, planLimits } from '../../format';
+import { digits, maskDocument, maskPhone } from '../../format';
 import { errorMessage } from '../../messages';
 import { ThemeToggle } from '../../ThemeToggle';
 import type { PersonType, Plan, User } from '../../types';
+import { PlanCard } from '../../PlanCard';
 import { Field, Notice } from '../../ui';
 
 interface PublicData {
@@ -72,17 +73,7 @@ export function PublicPartner() {
         Seu anúncio nas TVs do estabelecimento. Escolha um plano, crie sua conta e envie sua campanha para aprovação.
       </p>
       <div className="plan-grid" style={{ marginBottom: 16 }}>
-        {data.plans.map((p) => (
-          <div className="plan-card" key={p.id}>
-            <div className="plan-head">
-              <strong>{p.name}</strong>
-              <span className="chip">Frequência {FREQUENCY_LABEL[p.frequencyLevel].toLowerCase()}</span>
-            </div>
-            <div className="plan-price">{formatPlanPrice(p.priceCents, p.periodMonths)}</div>
-            <div className="plan-limits">{planLimits(p)}</div>
-            {p.description && <p className="muted plan-desc">{p.description}</p>}
-          </div>
-        ))}
+        {data.plans.map((p) => <PlanCard key={p.id} plan={p} />)}
       </div>
       <div className="card">
         <h2>Criar conta de anunciante</h2>
