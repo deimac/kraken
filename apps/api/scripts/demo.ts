@@ -39,7 +39,8 @@ function solidPng(width: number, height: number, [r, g, b]: [number, number, num
     chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0)),
   ]);
 }
-const DEMO_PASSWORD = 'demo-kraken-123';
+// In-memory local demo only: a short password is fine here.
+const DEMO_PASSWORD = '123';
 
 const client = new PGlite();
 const pg = drizzle(client, { schema });
