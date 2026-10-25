@@ -84,7 +84,7 @@ describe('subscription page (partner)', () => {
     expect(await screen.findByRole('heading', { name: 'Loja Fit · Ouro' })).toBeTruthy();
     expect(screen.getByText('Vídeos').parentElement!.textContent).toContain('1/2');
     expect(screen.getByText('Imagens').parentElement!.textContent).toContain('1/1');
-    expect(screen.getByText('128')).toBeTruthy();
+    expect(screen.getByText('128').parentElement!.textContent).toContain('exibições até agora');
     expect(screen.getByText('jeep.mp4')).toBeTruthy();
     expect(screen.getByText('Otimizado para TV')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Aprovar banner.png' }));

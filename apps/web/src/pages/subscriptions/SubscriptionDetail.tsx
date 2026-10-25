@@ -1,5 +1,5 @@
 import {
-  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
+  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconChartBar, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
   IconRosetteDiscountCheck, IconTrash, IconUpload, IconVideo, IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
@@ -257,11 +257,16 @@ export function SubscriptionDetail({ base }: { base: Base }) {
               <span className="cover-hint">quanto aparece na fila da TV</span>
             </div>
           )}
-          <div className="cover-item">
-            <span className="cover-label">Inserções</span>
-            <strong className="cover-value">{totalPlays.toLocaleString('pt-BR')}</strong>
-            <span className="cover-hint">vezes exibida nas TVs</span>
+        </div>
+
+        {/* Measured, not promised by the plan: depends on how many TVs the partner has and how long they are on. */}
+        <div className="sub-plays">
+          <span className="sub-plays-icon" aria-hidden="true"><IconChartBar size={18} /></span>
+          <div>
+            <strong>{totalPlays.toLocaleString('pt-BR')}</strong> {totalPlays === 1 ? 'exibição até agora' : 'exibições até agora'}
+            <span className="muted"> · contadas pelas TVs desde o início da assinatura</span>
           </div>
+          <Link to={`${base}/relatorios`}>Ver relatório</Link>
         </div>
       </section>
 
