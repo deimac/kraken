@@ -5,7 +5,7 @@ import {
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api';
-import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, lastDay, pieceName } from '../../format';
+import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, initials, lastDay, pieceName } from '../../format';
 import { errorMessage } from '../../messages';
 import type { Campaign, CampaignDetail, Piece, PieceStatus } from '../../types';
 import { Badge, ConfirmDialog, Field, IconButton, Notice } from '../../ui';
@@ -205,9 +205,24 @@ export function SubscriptionDetail({ base }: { base: Base }) {
             </div>
             {plan && (
               <div className="sub-plan">
-                <span className="sub-plan-icon" aria-hidden="true"><IconRosetteDiscountCheck size={22} /></span>
+                <div className="sub-who">
+                  {c.advertiserName && (() => {
+                    const who = (
+                      <>
+                        <span className="avatar avatar-sm" aria-hidden="true">{initials(c.advertiserName)}</span>
+                        <span><span className="sub-who-label">Assinante</span><strong>{c.advertiserName}</strong></span>
+                      </>
+                    );
+                    return isPartner && c.advertiserId
+                      ? <Link className="sub-who-item" to={`/parceiro/anunciantes/${c.advertiserId}`}>{who}</Link>
+                      : <div className="sub-who-item">{who}</div>;
+                  })()}
+                  <div className="sub-who-item">
+                    <span className="sub-plan-icon" aria-hidden="true"><IconRosetteDiscountCheck size={22} /></span>
+                    <span><span className="sub-who-label">Plano</span><strong>{plan.name}</strong></span>
+                  </div>
+                </div>
                 <div>
-                  <div className="sub-plan-name">Plano <strong>{plan.name}</strong>{isPartner && c.advertiserName && <span className="muted"> · {c.advertiserName}</span>}</div>
                   {plan.description && <p className="sub-plan-desc">{plan.description}</p>}
                   {plan.benefits && plan.benefits.length > 0 && (
                     <ul className="sub-benefits">

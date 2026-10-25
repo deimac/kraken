@@ -32,13 +32,16 @@ describe('subscription list', () => {
     });
     renderAt('/parceiro/campanhas');
     expect(await screen.findByRole('heading', { name: 'Assinaturas' })).toBeTruthy();
-    expect(await screen.findByText('Loja Fit · Ouro')).toBeTruthy();
+    const row = (await screen.findAllByRole('link', { name: /Loja Fit/ })).find((a) => a.getAttribute('href') === '/parceiro/assinaturas/c1')!;
+    expect(within(row).getByText('Loja Fit', { selector: 'strong' })).toBeTruthy();
+    expect(within(row).getByText('Plano Ouro')).toBeTruthy();
+    // A custom subscription name shows under the subscriber; the default "advertiser · plan" one would repeat it.
+    expect(screen.getByText(/Clínica · Bronze/)).toBeTruthy();
     expect(screen.getByText('No ar', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
     expect(screen.getByText('Pausadas', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
     expect(screen.getByText('Aguardando Aprovação', { selector: '.stat-label' }).parentElement!.textContent).toContain('1');
     expect(screen.getByText(/2 mídias no ar · 1 aguardando/)).toBeTruthy();
     expect(screen.getByText('Pagamento pendente', { selector: '.chip' })).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: /Loja Fit · Ouro/ })[0]!.getAttribute('href')).toBe('/parceiro/assinaturas/c1');
   });
 });
 
@@ -88,6 +91,7 @@ describe('subscription page (partner)', () => {
     expect(screen.getByText('128').parentElement!.textContent).toContain('exibições até agora');
     expect(screen.getByText('jeep.mp4')).toBeTruthy();
     expect(screen.getByText('Otimizado para TV')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Assinante\s*Loja Fit/ }).getAttribute('href')).toBe('/parceiro/anunciantes/a1');
     await userEvent.click(screen.getByRole('button', { name: 'Aprovar banner.png' }));
     expect(calls.some((c) => c.path === '/api/campaigns/c1/pieces/m2/approve')).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Recusar banner.png' }));

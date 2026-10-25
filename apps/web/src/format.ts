@@ -152,3 +152,7 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   const d = Math.floor(h / 24);
   return d === 1 ? 'há 1 dia' : `há ${d} dias`;
 }
+
+/** Up to two initials for an avatar: "Loja Demo" → "LD". */
+export const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');

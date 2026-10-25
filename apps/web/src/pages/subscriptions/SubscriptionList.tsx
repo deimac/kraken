@@ -2,7 +2,7 @@ import { IconCash, IconClockPause, IconHourglass, IconPlayerPlay, IconPlus, Icon
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api';
-import { formatDate, lastDay } from '../../format';
+import { formatDate, initials, lastDay } from '../../format';
 import { errorMessage } from '../../messages';
 import type { Campaign } from '../../types';
 import { Badge, EmptyState, Notice, PageHeader, SearchInput, StatCard } from '../../ui';
@@ -70,19 +70,24 @@ export function SubscriptionList({ base }: { base: Base }) {
       <div className="list">
         {shown.map((c) => (
           <Link className="row" key={c.id} to={`${base}/assinaturas/${c.id}`}>
-            <div className="row-icon" aria-hidden="true"><IconReceipt size={18} /></div>
+            {isPartner && c.advertiserName ? (
+              <span className="avatar avatar-sm" aria-hidden="true">{initials(c.advertiserName)}</span>
+            ) : (
+              <div className="row-icon" aria-hidden="true"><IconReceipt size={18} /></div>
+            )}
             <div className="row-main">
-              <div>
-                {c.name}
+              <div className="sub-row-title">
+                <strong>{isPartner ? c.advertiserName || c.name : c.name}</strong>
+                {c.planName && <span className="chip chip-plan">Plano {c.planName}</span>}
                 {isPartner && c.paymentStatus === 'pending' && c.status !== 'cancelled' && <span className="chip">Pagamento pendente</span>}
               </div>
               <div className="row-sub">
-                {[isPartner ? c.advertiserName : null, c.planName, `${formatDate(c.startsAt)} a ${lastDay(c.endsAt)}`]
-                  .filter(Boolean)
-                  .join(' · ')}
-                {' · '}
-                {plural(c.pieces?.approved ?? 0, 'mídia no ar', 'mídias no ar')}
-                {(c.pieces?.pending ?? 0) > 0 && ` · ${c.pieces!.pending} aguardando`}
+                {[
+                  isPartner && c.name !== `${c.advertiserName} · ${c.planName}` ? c.name : null,
+                  `${formatDate(c.startsAt)} a ${lastDay(c.endsAt)}`,
+                  plural(c.pieces?.approved ?? 0, 'mídia no ar', 'mídias no ar'),
+                  (c.pieces?.pending ?? 0) > 0 ? `${c.pieces!.pending} aguardando` : null,
+                ].filter(Boolean).join(' · ')}
               </div>
             </div>
             <div className="row-period" aria-hidden="true">

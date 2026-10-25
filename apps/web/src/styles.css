@@ -183,11 +183,19 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .sub-identity { min-width: 0; flex: 1 1 320px; }
 .sub-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .sub-title-row h1 { font-size: 24px; letter-spacing: -0.01em; text-wrap: balance; }
-.sub-plan { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; }
+.sub-plan { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.sub-who { display: flex; flex-wrap: wrap; gap: 10px; }
+.sub-who-item { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: inherit; text-decoration: none; min-width: 0; }
+a.sub-who-item:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+a.sub-who-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sub-who-item > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.sub-who-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.sub-who-item strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sub-row-title .chip { margin-left: 0; }
+.chip.chip-plan { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
 .sub-plan-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
-.sub-plan-name { font-size: 15px; line-height: 40px; }
-.sub-plan-name strong { font-size: 17px; }
-.sub-plan-desc { margin: -6px 0 0; color: var(--muted); max-width: 60ch; }
+.sub-plan-desc { margin: 0; color: var(--muted); max-width: 60ch; }
 .sub-benefits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 .sub-benefits li { display: inline-flex; align-items: center; gap: 6px; }
 .sub-benefits svg { color: var(--accent); flex: none; }
@@ -269,6 +277,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .adv-identity { display: flex; align-items: center; gap: 14px; }
 .adv-contact { margin: 4px 0 0; }
 .avatar { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; flex: none; font-weight: 650; font-size: 18px; letter-spacing: 0.02em; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.avatar-sm { width: 40px; height: 40px; border-radius: 10px; font-size: 14px; }
 .cover-value-sm { font-size: 17px; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .split > .panel { margin-bottom: 0; }

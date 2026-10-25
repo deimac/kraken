@@ -4,7 +4,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../../api';
-import { formatDate, formatDocument, lastDay, maskPhone, maskZip } from '../../format';
+import { formatDate, formatDocument, initials, lastDay, maskPhone, maskZip } from '../../format';
 import { errorMessage } from '../../messages';
 import type { Advertiser, AdvertiserDetail as Detail } from '../../types';
 import { Badge, ConfirmDialog, EmptyState, IconButton, Notice, Panel } from '../../ui';
@@ -71,7 +71,6 @@ export function AdvertiserDetail() {
   ];
 
   const contact = [a.contactName, a.email, a.phone && maskPhone(a.phone)].filter(Boolean).join(' · ');
-  const initials = a.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 
   return (
     <>
@@ -90,7 +89,7 @@ export function AdvertiserDetail() {
           </div>
         </div>
         <div className="adv-identity">
-          <span className="avatar" aria-hidden="true">{initials}</span>
+          <span className="avatar" aria-hidden="true">{initials(a.name)}</span>
           <div>
             <div className="sub-title-row">
               <h1 id="adv-title">{a.name}</h1>
