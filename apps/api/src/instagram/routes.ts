@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, or } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth/guard';
@@ -9,6 +9,7 @@ import { isUniqueViolation } from '../db/errors';
 import { instagramConnections } from '../db/schema';
 import { instagramAvailability } from './availability';
 import { sealToken } from './crypto';
+import { deletionCode, parseSignedRequest } from './signed-request';
 import { MetaError, SCOPES, authorizeUrl, cleanCode, exchangeCode, exchangeLongLived, getProfile, type Fetch } from './graph';
 
 export interface InstagramDeps {
@@ -141,5 +142,60 @@ export const instagramPartnerRoutes: FastifyPluginAsync<{ db: Db; deps: Instagra
     // Instagram Login has no revoke endpoint: the partner can also remove the app in Instagram's settings.
     await db.delete(instagramConnections).where(eq(instagramConnections.partnerId, req.user!.partnerId!));
     return { ok: true };
+  });
+};
+
+const SignedBody = z.object({ signed_request: z.string().min(1) });
+const StatusQuery = z.object({ code: z.string().regex(/^[a-f0-9]{16}$/) });
+
+const statusPage = (code: string) => `<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kraken Ads</title></head>
+<body style="font-family: system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px">
+<h1>Kraken Ads</h1>
+<p>Os dados da conexão com o Instagram foram removidos do Kraken.</p>
+<p>Código de confirmação: <strong>${code}</strong></p>
+</body></html>`;
+
+/**
+ * Callbacks registered in the Meta app: deauthorize (the user removed the app on Instagram) and data deletion. Public,
+ * no session: Meta calls them server to server and they are authenticated by the signed_request.
+ */
+export const instagramMetaRoutes: FastifyPluginAsync<{ db: Db; deps: InstagramDeps }> = async (app, { db, deps }) => {
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+    done(null, Object.fromEntries(new URLSearchParams(body as string)));
+  });
+
+  /** The Instagram user Meta is talking about, after checking the signature; null when the request is refused. */
+  const signedUser = (body: unknown, reply: FastifyReply): string | null => {
+    const parsed = SignedBody.safeParse(body);
+    const user = parsed.success ? parseSignedRequest(parsed.data.signed_request, deps.config!.appSecret) : null;
+    if (!user) reply.code(400).send({ error: 'invalid_signature' });
+    return user?.userId ?? null;
+  };
+  const forget = (userId: string) =>
+    db.delete(instagramConnections).where(or(eq(instagramConnections.igUserId, userId), eq(instagramConnections.igAppUserId, userId)));
+
+  app.post('/api/instagram/deauthorize', async (req, reply) => {
+    if (!deps.config) return reply.code(404).send({ error: 'not_found' });
+    const userId = signedUser(req.body, reply);
+    if (!userId) return reply;
+    await forget(userId);
+    return { ok: true };
+  });
+
+  app.post('/api/instagram/data-deletion', async (req, reply) => {
+    if (!deps.config) return reply.code(404).send({ error: 'not_found' });
+    const userId = signedUser(req.body, reply);
+    if (!userId) return reply;
+    await forget(userId);
+    const code = deletionCode(deps.config.appSecret, userId, new Date().toISOString().slice(0, 10));
+    return { url: `${deps.config.publicUrl}/api/instagram/data-deletion/status?code=${code}`, confirmation_code: code };
+  });
+
+  app.get('/api/instagram/data-deletion/status', async (req, reply) => {
+    if (!deps.config) return reply.code(404).send({ error: 'not_found' });
+    const query = StatusQuery.safeParse(req.query);
+    if (!query.success) return reply.code(400).send({ error: 'invalid_request' });
+    return reply.type('text/html; charset=utf-8').send(statusPage(query.data.code));
   });
 };

@@ -7,7 +7,7 @@ import { catalogRoutes } from './catalog/routes';
 import type { Db } from './db/client';
 import type { InstagramConfig } from './config';
 import { healthRoutes } from './health';
-import { instagramPartnerRoutes, type InstagramDeps } from './instagram/routes';
+import { instagramMetaRoutes, instagramPartnerRoutes, type InstagramDeps } from './instagram/routes';
 import { mediaRoutes } from './media/routes';
 import { krakenPlanRoutes } from './kraken-plans/routes';
 import { registerCsrfGuard } from './http/csrf';
@@ -75,6 +75,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(reportRoutes, { db: opts.db });
     const instagram: InstagramDeps = { config: opts.instagram ?? null, fetch: opts.fetch ?? fetch, cookieSecure: opts.cookieSecure ?? false };
     await app.register(instagramPartnerRoutes, { db: opts.db, deps: instagram });
+    await app.register(instagramMetaRoutes, { db: opts.db, deps: instagram });
     await app.register(multipart, { limits: { fileSize: opts.uploadLimits?.maxVideoBytes, files: 1, fields: 10 } });
     const tvOptimizer = opts.storage && opts.ffmpeg
       ? createTvOptimizer({ db: opts.db, storage: opts.storage, ffmpeg: opts.ffmpeg, log: app.log })
