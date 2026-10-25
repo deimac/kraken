@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Db } from '../src/db/client';
 import { isUniqueViolation } from '../src/db/errors';
-import { advertisers, campaigns, partners, plans, users } from '../src/db/schema';
+import { advertisers, campaigns, instagramConnections, partners, plans, users } from '../src/db/schema';
 import { createTestDb } from './helpers/db';
 
 let db: Db;
@@ -76,4 +76,16 @@ it('enforces commercial vs institutional campaign scope and period', async () =>
   ).rejects.toThrow();
   await db.insert(campaigns).values({ ...base, kind: 'commercial', partnerId, advertiserId: adv!.id, planId: plan!.id });
   await db.insert(campaigns).values({ ...base, kind: 'institutional', status: 'active' });
+});
+
+it('keeps one Instagram account per partner and one partner per account', async () => {
+  const [other] = await db.insert(partners).values({ name: 'IG', slug: 'ig' }).returning();
+  const row = (pid: string, ig: string) => ({
+    partnerId: pid, igUserId: ig, igAppUserId: 'app-' + ig, username: 'u', accountType: 'BUSINESS', tokenCiphertext: 'v1:x',
+    tokenExpiresAt: new Date(), tokenRefreshedAt: new Date(), nextCheckAt: new Date(), connectedAt: new Date(),
+  });
+  const [c] = await db.insert(instagramConnections).values(row(partnerId, '999')).returning();
+  expect(c).toMatchObject({ status: 'connected', lastError: null });
+  expect(isUniqueViolation(await db.insert(instagramConnections).values(row(other!.id, '999')).catch((e) => e))).toBe(true);
+  await expect(db.insert(instagramConnections).values({ ...row(other!.id, '1000'), status: 'weird' as 'connected' })).rejects.toThrow();
 });

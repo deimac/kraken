@@ -12,6 +12,7 @@ export function KrakenPlans() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
+  const [instagramStories, setInstagramStories] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<KrakenPlan | null>(null);
 
@@ -33,6 +34,14 @@ export function KrakenPlans() {
     setName(p.name);
     setDescription(p.description);
     setPrice(centsToInput(p.priceCents));
+    setInstagramStories(p.instagramStories);
+  }
+
+  function reset() {
+    setName('');
+    setDescription('');
+    setPrice('');
+    setInstagramStories(false);
   }
 
   async function create(e: FormEvent) {
@@ -45,20 +54,23 @@ export function KrakenPlans() {
       if (editing) {
         const r = await api<{ plan: KrakenPlan }>(`/api/admin/kraken-plans/${editing.id}`, {
           method: 'PATCH',
-          body: { name, description, priceCents },
+          body: { name, description, priceCents, instagramStories },
         });
         setPlans((l) => l.map((x) => (x.id === r.plan.id ? r.plan : x)).sort((a, b) => a.name.localeCompare(b.name)));
         setEditing(null);
       } else {
         const r = await api<{ plan: KrakenPlan }>('/api/admin/kraken-plans', {
           method: 'POST',
-          body: { name, ...(description.trim() ? { description } : {}), ...(priceCents !== null ? { priceCents } : {}) },
+          body: {
+            name,
+            ...(description.trim() ? { description } : {}),
+            ...(priceCents !== null ? { priceCents } : {}),
+            ...(instagramStories ? { instagramStories } : {}),
+          },
         });
         setPlans((l) => [...l, r.plan].sort((a, b) => a.name.localeCompare(b.name)));
       }
-      setName('');
-      setDescription('');
-      setPrice('');
+      reset();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -78,7 +90,7 @@ export function KrakenPlans() {
           <div className="row" key={p.id}>
             <div className="row-main">
               <div>{p.name}</div>
-              <div className="row-sub">{formatMoney(p.priceCents)}{p.description ? ` · ${p.description}` : ''}</div>
+              <div className="row-sub">{formatMoney(p.priceCents)}{p.instagramStories ? ' · Instagram Stories' : ''}{p.description ? ` · ${p.description}` : ''}</div>
             </div>
             <span className={`badge ${p.active ? 'badge-active' : 'badge-off'}`}>{p.active ? 'Ativo' : 'Inativo'}</span>
             <button className="btn" type="button" aria-label={`Editar ${p.name}`} onClick={() => edit(p)}>
@@ -99,10 +111,14 @@ export function KrakenPlans() {
             <input inputMode="decimal" placeholder="99,90" value={price} onChange={(e) => setPrice(e.target.value)} />
           </Field>
           <Field label="Descrição"><textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+          <label className="check">
+            <input type="checkbox" checked={instagramStories} onChange={(e) => setInstagramStories(e.target.checked)} />
+            Inclui Instagram Stories
+          </label>
           <div className="actions">
             <button className="btn btn-primary" type="submit" disabled={busy}>{editing ? 'Salvar plano' : 'Criar plano'}</button>
             {editing && (
-              <button className="btn" type="button" onClick={() => { setEditing(null); setName(''); setDescription(''); setPrice(''); }}>
+              <button className="btn" type="button" onClick={() => { setEditing(null); reset(); }}>
                 Cancelar
               </button>
             )}

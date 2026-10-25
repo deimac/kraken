@@ -37,4 +37,13 @@ describe('Kraken plans', () => {
     expect(bad.json()).toEqual({ error: 'invalid_plan' });
     expect((await req('PATCH', `/api/admin/partners/${s.partnerA.id}`, s.admin, { krakenPlanId: null })).json().partner.krakenPlanId).toBeNull();
   });
+
+  it('admin turns Instagram Stories on and off for a Kraken plan', async () => {
+    const plan = (await req('POST', '/api/admin/kraken-plans', s.admin, { name: 'Stories' })).json().plan;
+    expect(plan.instagramStories).toBe(false);
+    const on = await req('PATCH', `/api/admin/kraken-plans/${plan.id}`, s.admin, { instagramStories: true });
+    expect(on.json().plan.instagramStories).toBe(true);
+    const created = await req('POST', '/api/admin/kraken-plans', s.admin, { name: 'Stories 2', instagramStories: true });
+    expect(created.json().plan.instagramStories).toBe(true);
+  });
 });

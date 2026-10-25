@@ -34,7 +34,7 @@ describe('Kraken plans screen', () => {
   it('edits a Kraken plan', async () => {
     const calls = mockApi({
       'GET /api/auth/me': { user: adminUser },
-      'GET /api/admin/kraken-plans': { plans: [{ id: 'mp1', name: 'Essencial', description: 'Básico', priceCents: 9900, active: true }] },
+      'GET /api/admin/kraken-plans': { plans: [{ id: 'mp1', name: 'Essencial', description: 'Básico', priceCents: 9900, active: true, instagramStories: false }] },
       'PATCH /api/admin/kraken-plans/mp1': (b: unknown) => ({ plan: { id: 'mp1', active: true, description: 'Básico', priceCents: 9900, ...(b as object) } }),
     });
     renderAt('/admin/planos-kraken');
@@ -44,7 +44,7 @@ describe('Kraken plans screen', () => {
     await userEvent.clear(price);
     await userEvent.type(price, '129,90');
     await userEvent.click(screen.getByRole('button', { name: 'Salvar plano' }));
-    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ name: 'Essencial', description: 'Básico', priceCents: 12990 });
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ name: 'Essencial', description: 'Básico', priceCents: 12990, instagramStories: false });
     expect(await screen.findByText(/129,90/)).toBeTruthy();
   });
 
@@ -63,5 +63,19 @@ describe('Kraken plans screen', () => {
     await userEvent.click(within(editor).getByRole('button', { name: 'Salvar' }));
     expect(calls.find((c) => c.method === 'PATCH')!.body).toMatchObject({ krakenPlanId: 'mp1' });
     expect(await screen.findByText(/Plano Kraken: Essencial/)).toBeTruthy();
+  });
+
+  it('toggles Instagram Stories on a Kraken plan', async () => {
+    const calls = mockApi({
+      'GET /api/auth/me': { user: adminUser },
+      'GET /api/admin/kraken-plans': { plans: [] },
+      'POST /api/admin/kraken-plans': (b: unknown) => ({ plan: { id: 'mp2', active: true, description: '', priceCents: null, ...(b as object) } }),
+    });
+    renderAt('/admin/planos-kraken');
+    await userEvent.type(await screen.findByLabelText('Nome do plano'), 'Pro');
+    await userEvent.click(screen.getByLabelText('Inclui Instagram Stories'));
+    await userEvent.click(screen.getByRole('button', { name: 'Criar plano' }));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ name: 'Pro', instagramStories: true });
+    expect(await screen.findByText(/Instagram Stories/, { selector: '.row-sub' })).toBeTruthy();
   });
 });

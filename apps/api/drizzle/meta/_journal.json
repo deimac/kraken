@@ -148,6 +148,13 @@
       "when": 1792934200730,
       "tag": "0020_partner_media",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1792946509794,
+      "tag": "0021_instagram_connections",
+      "breakpoints": true
     }
   ]
 }

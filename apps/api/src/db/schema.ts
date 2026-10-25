@@ -19,6 +19,8 @@ export const krakenPlans = pgTable(
     description: text('description').notNull().default(''),
     priceCents: integer('price_cents'),
     active: boolean('active').notNull().default(true),
+    // Partners on this plan can connect the brand's Instagram to publish their subscribers' Stories.
+    instagramStories: boolean('instagram_stories').notNull().default(false),
     ...timestamps,
   },
   (t) => [check('kraken_plans_price_check', sql`${t.priceCents} is null or ${t.priceCents} >= 0`)],
@@ -310,4 +312,28 @@ export const plays = pgTable(
     index('plays_campaign_played_idx').on(t.campaignId, t.playedAt),
     index('plays_partner_played_idx').on(t.partnerId, t.playedAt),
   ],
+);
+
+export const INSTAGRAM_STATUSES = ['connected', 'needs_reconnect'] as const;
+
+/** The brand's Instagram account a partner connected (one per partner); the token is encrypted (instagram/crypto.ts). */
+export const instagramConnections = pgTable(
+  'instagram_connections',
+  {
+    partnerId: uuid('partner_id').primaryKey().references(() => partners.id, { onDelete: 'cascade' }),
+    igUserId: text('ig_user_id').notNull().unique(), // user_id from /me: the professional account
+    igAppUserId: text('ig_app_user_id').notNull(), // user_id from the code exchange: Meta's callbacks may send either
+    username: text('username').notNull(),
+    accountType: text('account_type').notNull(),
+    tokenCiphertext: text('token_ciphertext').notNull(),
+    tokenExpiresAt: timestamp('token_expires_at', { withTimezone: true }).notNull(),
+    tokenRefreshedAt: timestamp('token_refreshed_at', { withTimezone: true }).notNull(), // when the current token was issued
+    status: text('status', { enum: INSTAGRAM_STATUSES }).notNull().default('connected'),
+    lastError: text('last_error'), // what the partner must know, never technical details
+    nextCheckAt: timestamp('next_check_at', { withTimezone: true }).notNull(),
+    connectedByUserId: uuid('connected_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    connectedAt: timestamp('connected_at', { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [check('instagram_connections_status_check', sql`${t.status} in ('connected', 'needs_reconnect')`)],
 );

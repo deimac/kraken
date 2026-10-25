@@ -15,7 +15,7 @@ export interface Partner {
   weightLow: number; weightMedium: number; weightHigh: number; defaultImageSeconds: number; krakenPlanId: string | null;
   transition: Transition; transitionMs: number;
 }
-export interface KrakenPlan { id: string; name: string; description: string; priceCents: number | null; active: boolean }
+export interface KrakenPlan { id: string; name: string; description: string; priceCents: number | null; active: boolean; instagramStories: boolean }
 export type PersonType = 'pf' | 'pj';
 export interface Advertiser {
   id: string; name: string; personType: PersonType; document: string | null; legalName: string | null;

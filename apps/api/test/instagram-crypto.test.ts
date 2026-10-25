@@ -20,7 +20,7 @@ describe('Instagram token encryption', () => {
   });
 
   it('rejects tampering', () => {
-    const [v, iv, tag, data] = sealToken(key, 'IGAA-secret').split(':');
+    const [v, iv, tag, data = ''] = sealToken(key, 'IGAA-secret').split(':');
     const flipped = (data[0] === 'A' ? 'B' : 'A') + data.slice(1);
     expect(() => openToken(key, [v, iv, tag, flipped].join(':'))).toThrow();
   });

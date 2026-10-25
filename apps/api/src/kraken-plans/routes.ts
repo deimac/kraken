@@ -10,14 +10,20 @@ const Fields = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000),
   priceCents: z.number().int().min(0).max(100_000_000).nullable(),
+  instagramStories: z.boolean(),
 };
 const CreatePlan = z
-  .object({ name: Fields.name, description: Fields.description.optional(), priceCents: Fields.priceCents.optional() })
+  .object({
+    name: Fields.name,
+    description: Fields.description.optional(),
+    priceCents: Fields.priceCents.optional(),
+    instagramStories: Fields.instagramStories.optional(),
+  })
   .strict();
 const UpdatePlan = z.object({ ...Fields, active: z.boolean() }).partial().strict();
 const IdParams = z.object({ id: z.uuid() });
 
-// Plans Kraken Ads sells to partners (spec D8): catalog only, no billing or limits.
+// Plans Kraken Ads sells to partners (spec D8): catalog only, no billing or limits. instagramStories enables the Instagram connection.
 export const krakenPlanRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
   app.addHook('preHandler', requireRole('admin'));
 
