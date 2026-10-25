@@ -16,7 +16,7 @@ type Data =
   | {
       role: 'partner'; stats: Stats; days: Days;
       expiring: { id: string; name: string; advertiserName: string | null; endsAt: string }[];
-      tv: { configured: boolean; lastSeenAt: string | null; online: boolean };
+      tv: { configured: boolean; lastSeenAt: string | null; online: boolean; onlineCount?: number };
     }
   | { role: 'advertiser'; stats: Stats; days: Days }
   | { role: 'admin'; stats: Stats; days: Days };
@@ -50,7 +50,11 @@ function TvStatus({ tv }: { tv: Extract<Data, { role: 'partner' }>['tv'] }) {
     <div className={`tv-status ${tv.online ? 'tv-on' : 'tv-off'}`}>
       {tv.online ? <IconDeviceTv size={20} aria-hidden="true" /> : <IconAlertTriangle size={20} aria-hidden="true" />}
       <div>
-        <strong>{tv.online ? 'TV online' : 'TV offline'}</strong>
+        <strong>
+          {tv.online
+            ? (tv.onlineCount ?? 0) > 1 ? `${tv.onlineCount} TVs online` : 'TV online'
+            : 'TV offline'}
+        </strong>
         <div className="muted">
           {tv.lastSeenAt ? `Último contato: ${new Date(tv.lastSeenAt).toLocaleString('pt-BR')}` : 'A TV ainda não se conectou.'}
         </div>

@@ -1,15 +1,23 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth/guard';
 import { hashPassword } from '../auth/password';
 import { deleteUserSessions } from '../auth/sessions';
 import type { Db } from '../db/client';
-import { partners, users } from '../db/schema';
+import { partners, sessions, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { ensurePlayerUser } from '../player/account';
 import { generateTvCode, hashTvCode } from '../player/code';
 import { visiblePartner } from './visible';
+
+const DAY_MS = 86_400_000;
+/** A TV counts as online if it looked for ads in this window (TVs poll every 15 s to 5 min). */
+export const TV_ONLINE_MS = 15 * 60_000;
+/** TVs not heard from in this long (unplugged, browser data cleared) drop off the list. */
+const TV_LIST_DAYS = 30;
+const TvParams = z.object({ id: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+const TvLabel = z.object({ label: z.string().trim().max(40) }).strict();
 
 const CODE_TTL_MS = 24 * 3_600_000;
 
@@ -28,6 +36,9 @@ const Settings = z
 // partnerId always comes from the session, never from the request.
 export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
   app.addHook('preHandler', requireRole('partner_user'));
+
+  const playerOf = async (partnerId: string) =>
+    (await db.select({ id: users.id }).from(users).where(and(eq(users.partnerId, partnerId), eq(users.role, 'player'))))[0];
 
   app.get('/api/partner', async (req) => {
     const [row] = await db.select().from(partners).where(eq(partners.id, req.user!.partnerId!));
@@ -58,6 +69,47 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
     const [player] = await db.select({ id: users.id }).from(users).where(and(eq(users.partnerId, partnerId), eq(users.role, 'player')));
     if (player) await deleteUserSessions(db, player.id);
     await db.update(partners).set({ tvCodeHash: null, tvCodeExpiresAt: null, updatedAt: new Date() }).where(eq(partners.id, partnerId));
+    return reply.code(204).send();
+  });
+
+  /** The partner's TVs: one per TV browser session still valid and heard from in the last 30 days. */
+  app.get('/api/partner/tvs', async (req) => {
+    const player = await playerOf(req.user!.partnerId!);
+    if (!player) return { tvs: [] };
+    const now = Date.now();
+    const rows = await db
+      .select({ id: sessions.id, label: sessions.label, userAgent: sessions.userAgent, connectedAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt })
+      .from(sessions)
+      .where(and(
+        eq(sessions.userId, player.id),
+        gt(sessions.expiresAt, new Date(now)),
+        gt(sql`coalesce(${sessions.lastSeenAt}, ${sessions.createdAt})`, new Date(now - TV_LIST_DAYS * DAY_MS)),
+      ))
+      .orderBy(sql`${sessions.lastSeenAt} desc nulls last`, desc(sessions.createdAt));
+    return { tvs: rows.map((r) => ({ ...r, online: Boolean(r.lastSeenAt && now - r.lastSeenAt.getTime() < TV_ONLINE_MS) })) };
+  });
+
+  app.patch('/api/partner/tvs/:id', async (req, reply) => {
+    const params = parse(TvParams, req.params, reply);
+    const body = params && parse(TvLabel, req.body, reply);
+    if (!params || !body) return reply;
+    const player = await playerOf(req.user!.partnerId!);
+    const [tv] = player
+      ? await db.update(sessions).set({ label: body.label || null }).where(and(eq(sessions.id, params.id), eq(sessions.userId, player.id))).returning({ id: sessions.id })
+      : [];
+    if (!tv) return reply.code(404).send({ error: 'not_found' });
+    return reply.code(204).send();
+  });
+
+  /** Signs one TV out; it needs a new code (or direct access) to come back. */
+  app.delete('/api/partner/tvs/:id', async (req, reply) => {
+    const params = parse(TvParams, req.params, reply);
+    if (!params) return reply;
+    const player = await playerOf(req.user!.partnerId!);
+    const [tv] = player
+      ? await db.delete(sessions).where(and(eq(sessions.id, params.id), eq(sessions.userId, player.id))).returning({ id: sessions.id })
+      : [];
+    if (!tv) return reply.code(404).send({ error: 'not_found' });
     return reply.code(204).send();
   });
 

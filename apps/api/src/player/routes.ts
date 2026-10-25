@@ -3,10 +3,10 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth/guard';
 import { LOGIN_RATE_LIMIT, LoginBody, TV_COOKIE, checkCredentials, setSessionCookie } from '../auth/plugin';
-import { createSession, deleteSession, renewSession } from '../auth/sessions';
+import { createSession, deleteSession, renewSession, sessionIdFor } from '../auth/sessions';
 import { listEligible } from '../campaigns/eligibility';
 import type { Db } from '../db/client';
-import { partners, users } from '../db/schema';
+import { partners, sessions, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { ensurePlayerUser } from './account';
 import { TV_CODECS } from '../media/tv-optimize';
@@ -90,12 +90,20 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
       const renewed = await renewSession(db, token);
       if (renewed) setSessionCookie(reply, token, renewed, cookieSecure, TV_COOKIE);
     }
-    // "TV online" on the dashboard; written at most once a minute per partner. Never let it break the manifest.
+    // "TV online" on the dashboard and in the TV list; written at most once a minute per partner and per TV.
+    // Never let it break the manifest.
     try {
+      const minuteAgo = new Date(Date.now() - 60_000);
       await db
         .update(partners)
         .set({ tvLastSeenAt: new Date() })
-        .where(and(eq(partners.id, partnerId), or(isNull(partners.tvLastSeenAt), lt(partners.tvLastSeenAt, new Date(Date.now() - 60_000)))));
+        .where(and(eq(partners.id, partnerId), or(isNull(partners.tvLastSeenAt), lt(partners.tvLastSeenAt, minuteAgo))));
+      if (token) {
+        await db
+          .update(sessions)
+          .set({ lastSeenAt: new Date(), userAgent: req.headers['user-agent']?.slice(0, 300) ?? null })
+          .where(and(eq(sessions.id, sessionIdFor(token)), or(isNull(sessions.lastSeenAt), lt(sessions.lastSeenAt, minuteAgo))));
+      }
     } catch (err) {
       req.log.warn({ err, partnerId }, 'tv heartbeat not recorded');
     }

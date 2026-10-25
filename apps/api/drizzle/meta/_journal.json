@@ -127,6 +127,13 @@
       "when": 1792927383642,
       "tag": "0017_media_standard_names",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792930214099,
+      "tag": "0018_tv_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -238,7 +238,35 @@ describe('TV account', () => {
     renderAt('/parceiro/tv');
     expect(await screen.findByText('Vídeo não carregou a tempo')).toBeTruthy();
     expect(screen.getByText(/readyState=1/)).toBeTruthy();
-    expect(screen.getByText(/Silk/)).toBeTruthy();
+    expect(screen.getByText(/Fire TV/)).toBeTruthy();
+  });
+
+  it('lists connected TVs, renames one and disconnects only that one', async () => {
+    const recent = new Date(Date.now() - 2 * 60_000).toISOString();
+    const tvs = [
+      { id: 'a'.repeat(64), label: null, userAgent: 'Mozilla/5.0 (Linux; Android 9; AFTMM) Silk/120', connectedAt: '2026-10-01T12:00:00Z', lastSeenAt: recent, online: true },
+      { id: 'b'.repeat(64), label: 'Recepção', userAgent: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)', connectedAt: '2026-09-01T12:00:00Z', lastSeenAt: '2026-10-01T12:00:00Z', online: false },
+    ];
+    const calls = mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/partner': { partner: { id: 'p1', name: 'Ironberg', slug: 'ironberg', transition: 'fade', transitionMs: 600 } },
+      'GET /api/partner/tvs': { tvs },
+      [`PATCH /api/partner/tvs/${'a'.repeat(64)}`]: reply(204),
+      [`DELETE /api/partner/tvs/${'b'.repeat(64)}`]: reply(204),
+    });
+    renderAt('/parceiro/tv');
+    expect(await screen.findByText('2 conectadas · 1 online agora')).toBeTruthy();
+    expect(screen.getByText('vista há 2 min', { exact: false })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Renomear Fire TV' }));
+    await userEvent.type(screen.getByLabelText('Nome da TV'), 'Academia');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ label: 'Academia' });
+    expect(await screen.findByRole('button', { name: 'Renomear Academia' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Desconectar Recepção' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Desconectar' }));
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === `/api/partner/tvs/${'b'.repeat(64)}`)).toBe(true);
+    expect(await screen.findByText(/Recepção foi desconectada/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Desconectar Recepção' })).toBeNull();
   });
   it('keeps only TV access here; display options live in Configurações', async () => {
     mockApi({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { digits, formatDocument, formatPlanPrice, maskDocument, maskPhone, maskZip, periodEnd, planLimits } from '../src/format';
+import { deviceName, digits, formatDocument, formatPlanPrice, maskDocument, maskPhone, maskZip, periodEnd, planLimits, timeAgo } from '../src/format';
 
 describe('input masks', () => {
   it('masks CPF and CNPJ progressively', () => {
@@ -43,5 +43,23 @@ describe('periodEnd', () => {
     expect(periodEnd('2026-11-01', 1)).toBe('2026-11-30');
     expect(periodEnd('2026-10-15', 12)).toBe('2027-10-14');
     expect(periodEnd('2027-01-31', 1)).toBe('2027-02-27');
+  });
+});
+
+describe('TV names and times', () => {
+  it('names TVs from their browser', () => {
+    expect(deviceName('Mozilla/5.0 (Linux; Android 9; AFTMM Build/PS7233) AppleWebKit/537.36 Silk/120.3')).toBe('Fire TV');
+    expect(deviceName('Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36')).toBe('Samsung (Tizen)');
+    expect(deviceName('Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36')).toBe('LG (webOS)');
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36')).toBe('Chrome no Windows');
+    expect(deviceName(null)).toBe('TV');
+  });
+
+  it('says how long ago', () => {
+    const now = Date.parse('2026-10-25T12:00:00Z');
+    expect(timeAgo('2026-10-25T11:59:40Z', now)).toBe('agora');
+    expect(timeAgo('2026-10-25T11:55:00Z', now)).toBe('há 5 min');
+    expect(timeAgo('2026-10-25T09:00:00Z', now)).toBe('há 3 h');
+    expect(timeAgo('2026-10-24T11:00:00Z', now)).toBe('há 1 dia');
   });
 });

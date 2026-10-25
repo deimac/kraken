@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn,
+  bigint, bigserial, boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const timestamps = {
@@ -129,8 +129,29 @@ export const sessions = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // TV sessions only: one per TV browser. Last manifest fetch (at most once a minute), its browser, and a name the partner gives it.
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    userAgent: text('user_agent'),
+    label: text('label'),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+/** Problems the partner's TVs report while playing (videos that do not load, stalls…), latest ones per partner. */
+export const tvEvents = pgTable(
+  'tv_events',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    partnerId: uuid('partner_id').notNull().references(() => partners.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id').references(() => sessions.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(),
+    mediaId: uuid('media_id'),
+    detail: text('detail'),
+    userAgent: text('user_agent'),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('tv_events_partner_idx').on(t.partnerId, t.id)],
 );
 
 export const FREQUENCY_LEVELS = ['low', 'medium', 'high'] as const;

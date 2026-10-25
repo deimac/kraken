@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { requireRole } from '../auth/guard';
 import type { SessionUser } from '../auth/sessions';
 import type { Db } from '../db/client';
-import { advertisers, campaigns, media, partners, plays, users } from '../db/schema';
+import { advertisers, campaigns, media, partners, plays, sessions, users } from '../db/schema';
 
 const DAY_MS = 86_400_000;
 const SERIES_DAYS = 14;
@@ -74,7 +74,7 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
     const at = new Date(now);
     const own = and(eq(campaigns.partnerId, partnerId), eq(campaigns.kind, 'commercial'));
     const notCancelled = and(own, ne(campaigns.status, 'cancelled'));
-    const [live, paused, activeAdvertisers, pendingPieces, paymentPending, expiring, tvUser, partner, playCounts] = await Promise.all([
+    const [live, paused, activeAdvertisers, pendingPieces, paymentPending, expiring, tvUser, partner, playCounts, onlineTvs] = await Promise.all([
       countOf(db.select({ n }).from(campaigns).where(and(eq(campaigns.partnerId, partnerId), onAir(at)))),
       countOf(db.select({ n }).from(campaigns).where(and(own, eq(campaigns.status, 'paused')))),
       countOf(db.select({ n }).from(advertisers).where(and(eq(advertisers.partnerId, partnerId), isNull(advertisers.archivedAt)))),
@@ -90,6 +90,11 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
       db.select({ id: users.id }).from(users).where(and(eq(users.partnerId, partnerId), eq(users.role, 'player'))),
       db.select({ seen: partners.tvLastSeenAt }).from(partners).where(eq(partners.id, partnerId)),
       playStats(eq(plays.partnerId, partnerId), now),
+      // TV browsers (sessions) that looked for ads recently.
+      countOf(
+        db.select({ n }).from(sessions).innerJoin(users, eq(users.id, sessions.userId))
+          .where(and(eq(users.partnerId, partnerId), eq(users.role, 'player'), gt(sessions.lastSeenAt, new Date(now - ONLINE_MS)))),
+      ),
     ]);
     const seen = partner[0]?.seen ?? null;
     const configured = tvUser.length > 0;
@@ -100,7 +105,7 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
         playsToday: playCounts.playsToday, plays7d: playCounts.plays7d,
       },
       expiring,
-      tv: { configured, lastSeenAt: seen, online: Boolean(configured && seen && now - seen.getTime() < ONLINE_MS) },
+      tv: { configured, lastSeenAt: seen, online: Boolean(configured && seen && now - seen.getTime() < ONLINE_MS), onlineCount: onlineTvs },
       days: playCounts.days,
     };
   }

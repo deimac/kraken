@@ -15,6 +15,8 @@ export interface SessionUser {
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+/** The sessions row id for a cookie token (we only store its hash). */
+export const sessionIdFor = hashToken;
 
 export async function createSession(db: Db, user: { id: string; role: Role }) {
   const token = randomBytes(32).toString('base64url');

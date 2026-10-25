@@ -72,12 +72,12 @@ describe('partner dashboard', () => {
   });
 
   it('reports the TV as not configured, then online after it fetches the manifest', async () => {
-    expect((await get('/api/dashboard', s.gerenteA)).json().tv).toEqual({ configured: false, lastSeenAt: null, online: false });
+    expect((await get('/api/dashboard', s.gerenteA)).json().tv).toEqual({ configured: false, lastSeenAt: null, online: false, onlineCount: 0 });
     await t.app.inject({ method: 'PUT', url: '/api/partner/player-account', headers: { cookie: s.gerenteA }, payload: { password: 'senha-tv-123' } });
     expect((await get('/api/dashboard', s.gerenteA)).json().tv).toMatchObject({ configured: true, online: false });
     const tv = await loginTv(t.app, 'tv@parceiro-a', 'senha-tv-123');
     await get('/api/player/manifest', tv);
-    expect((await get('/api/dashboard', s.gerenteA)).json().tv).toMatchObject({ configured: true, online: true });
+    expect((await get('/api/dashboard', s.gerenteA)).json().tv).toMatchObject({ configured: true, online: true, onlineCount: 1 });
   });
 
   it('keeps partners apart', async () => {

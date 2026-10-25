@@ -62,7 +62,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(catalogRoutes, { db: opts.db });
     await app.register(publicRoutes, { db: opts.db, cookieSecure: opts.cookieSecure ?? false });
     await app.register(dashboardRoutes, { db: opts.db });
-    await app.register(tvEventRoutes);
+    await app.register(tvEventRoutes, { db: opts.db });
     await app.register(playerRoutes, { db: opts.db, cookieSecure: opts.cookieSecure ?? false, version: opts.version });
     await app.register(playRoutes, { db: opts.db });
     await app.register(reportRoutes, { db: opts.db });

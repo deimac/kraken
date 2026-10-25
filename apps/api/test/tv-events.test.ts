@@ -48,3 +48,41 @@ describe('TV diagnostics', () => {
     expect(list.events[0].detail).toBe('2-49');
   });
 });
+
+describe('connected TVs', () => {
+  const get = (url: string, cookie: string) => t.app.inject({ method: 'GET', url, headers: { cookie } });
+  const tvLogin = async (ua: string) => {
+    const { code } = (await t.app.inject({ method: 'POST', url: '/api/partner/player-code', headers: { cookie: s.gerenteA } })).json();
+    const login = await t.app.inject({ method: 'POST', url: '/api/player/code-login', payload: { code } });
+    const cookie = `kraken_tv=${login.cookies.find((c) => c.name === 'kraken_tv')!.value}`;
+    await t.app.inject({ method: 'GET', url: '/api/player/manifest', headers: { cookie, 'user-agent': ua } });
+    return cookie;
+  };
+
+  it('lists each TV browser with its device, when it was last seen, and whether it is online', async () => {
+    await tvLogin('Mozilla/5.0 (Linux; Android 9; AFTMM) Silk/120');
+    const { tvs } = (await get('/api/partner/tvs', s.gerenteA)).json();
+    const silk = tvs.find((x: { userAgent: string | null }) => x.userAgent?.includes('Silk'));
+    expect(silk).toMatchObject({ online: true, label: null });
+    expect(silk.lastSeenAt).toBeTruthy();
+    expect((await get('/api/partner/tvs', s.gerenteB)).json().tvs).toEqual([]);
+  });
+
+  it('names a TV, ties its problems to it, and disconnects only that TV', async () => {
+    const cookie = await tvLogin('Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) Samsung');
+    const other = await tvLogin('Mozilla/5.0 (Web0S; Linux) LG');
+    const tv = (await get('/api/partner/tvs', s.gerenteA)).json().tvs.find((x: { userAgent: string }) => x.userAgent.includes('Tizen'));
+    expect((await t.app.inject({ method: 'PATCH', url: `/api/partner/tvs/${tv.id}`, headers: { cookie: s.gerenteB }, payload: { label: 'x' } })).statusCode).toBe(404);
+    expect((await t.app.inject({ method: 'PATCH', url: `/api/partner/tvs/${tv.id}`, headers: { cookie: s.gerenteA }, payload: { label: ' Recepção ' } })).statusCode).toBe(204);
+    await t.app.inject({ method: 'POST', url: '/api/player/events', headers: { cookie }, payload: { events: [{ kind: 'stalled', at: '2026-10-13T12:00:00Z' }] } });
+    const [event] = (await get('/api/partner/tv-events', s.gerenteA)).json().events;
+    expect(event).toMatchObject({ kind: 'stalled', tvId: tv.id, tvLabel: 'Recepção' });
+
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/partner/tvs/${tv.id}`, headers: { cookie: s.gerenteB } })).statusCode).toBe(404);
+    expect((await t.app.inject({ method: 'DELETE', url: `/api/partner/tvs/${tv.id}`, headers: { cookie: s.gerenteA } })).statusCode).toBe(204);
+    expect((await get('/api/player/manifest', cookie)).statusCode).toBe(401);
+    expect((await get('/api/player/manifest', other)).statusCode).toBe(200);
+    // The problem stays in the history after its TV is gone.
+    expect((await get('/api/partner/tv-events', s.gerenteA)).json().events[0]).toMatchObject({ kind: 'stalled', tvId: null });
+  });
+});

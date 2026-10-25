@@ -1,11 +1,12 @@
-import { IconKey, IconPlugConnectedX, IconStethoscope, IconWorldWww } from '@tabler/icons-react';
-import { useCallback, useEffect, useState } from 'react';
+import { IconAlertTriangle, IconDeviceTv, IconKey, IconPencil, IconPlugConnectedX, IconStethoscope, IconWorldWww } from '@tabler/icons-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api';
 import { errorMessage } from '../../messages';
-import { ConfirmDialog, Notice, PageHeader, Panel } from '../../ui';
+import { deviceName, timeAgo } from '../../format';
+import { ConfirmDialog, IconButton, Notice, PageHeader, Panel } from '../../ui';
 
-interface TvEvent { kind: string; detail?: string; at: string; userAgent: string | null }
+interface TvEvent { kind: string; detail?: string | null; at: string; userAgent: string | null; tvId: string | null; tvLabel: string | null }
 
 const ISSUE_LABEL: Record<string, string> = {
   load_timeout: 'Vídeo não carregou a tempo',
@@ -16,40 +17,93 @@ const ISSUE_LABEL: Record<string, string> = {
   video_error: 'Erro durante o vídeo',
 };
 
-/** Recent problems reported by the partner's TVs (kept by the server until it restarts). */
-function TvDiagnostics() {
+/** One TV browser signed in to the player (a TV session on the server). */
+interface Tv { id: string; label: string | null; userAgent: string | null; connectedAt: string; lastSeenAt: string | null; online: boolean }
+
+const tvName = (tv: { label: string | null; userAgent: string | null }) => tv.label || deviceName(tv.userAgent);
+
+/** Recent problems reported by the partner's TVs, each with the TV that reported it. */
+function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
   const [events, setEvents] = useState<TvEvent[] | null>(null);
   const load = useCallback(() => {
     api<{ events: TvEvent[] }>('/api/partner/tv-events').then((r) => setEvents(r.events)).catch(() => setEvents([]));
   }, []);
   useEffect(load, [load]);
+  const byId = new Map(tvs.map((tv) => [tv.id, tv]));
   return (
     <Panel
-      title="Diagnóstico da TV"
-      description="Problemas que as TVs relataram ao exibir os anúncios."
+      title="Diagnóstico das TVs"
+      description="Problemas que as TVs relataram ao exibir os anúncios, os mais recentes primeiro."
       icon={<IconStethoscope size={18} />}
       action={<button className="btn" type="button" onClick={load}>Atualizar</button>}
     >
       {events === null ? (
-        <p className="muted">Carregando…</p>
+        <p className="muted" style={{ margin: 0 }}>Carregando…</p>
       ) : events.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>Nenhum problema relatado pelas TVs.</p>
       ) : (
-        <>
-          {events[0]?.userAgent && <p className="muted">Navegador da TV: {events[0].userAgent}</p>}
-          <div className="list">
-            {events.slice(0, 20).map((e, i) => (
+        <div className="list">
+          {events.slice(0, 20).map((e, i) => {
+            const tv = e.tvId ? byId.get(e.tvId) : undefined;
+            const name = tv ? tvName(tv) : e.tvLabel || deviceName(e.userAgent);
+            return (
               <div className="row" key={i}>
+                <div className="row-icon tv-issue-icon" aria-hidden="true"><IconAlertTriangle size={18} /></div>
                 <div className="row-main">
                   <div>{ISSUE_LABEL[e.kind] ?? e.kind}</div>
-                  <div className="row-sub">{new Date(e.at).toLocaleString('pt-BR')}{e.detail ? ` · ${e.detail}` : ''}</div>
+                  <div className="row-sub">
+                    {name}{!e.tvId && ' (desconectada)'} · {new Date(e.at).toLocaleString('pt-BR')}{e.detail ? ` · ${e.detail}` : ''}
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
-        </>
+            );
+          })}
+        </div>
       )}
     </Panel>
+  );
+}
+
+function TvRow({ tv, busy, onRename, onDisconnect }: {
+  tv: Tv; busy: boolean; onRename: (label: string) => Promise<void>; onDisconnect: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [label, setLabel] = useState(tv.label ?? '');
+  const name = tvName(tv);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    await onRename(label.trim());
+    setEditing(false);
+  }
+  return (
+    <div className="row tv-row">
+      <div className={`row-icon tv-icon ${tv.online ? 'is-online' : ''}`} aria-hidden="true"><IconDeviceTv size={18} /></div>
+      <div className="row-main">
+        {editing ? (
+          <form className="tv-rename" onSubmit={save}>
+            <input aria-label="Nome da TV" value={label} maxLength={40} placeholder={deviceName(tv.userAgent)} onChange={(e) => setLabel(e.target.value)} autoFocus />
+            <button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button>
+            <button className="btn" type="button" onClick={() => { setEditing(false); setLabel(tv.label ?? ''); }}>Cancelar</button>
+          </form>
+        ) : (
+          <div>
+            {name}
+            {tv.label && <span className="muted"> · {deviceName(tv.userAgent)}</span>}
+          </div>
+        )}
+        <div className="row-sub">
+          <span className={`tv-state ${tv.online ? 'is-online' : ''}`}>{tv.online ? 'Online' : 'Offline'}</span>
+          {tv.lastSeenAt ? ` · vista ${timeAgo(tv.lastSeenAt)}` : ' · ainda não buscou anúncios'}
+          {` · conectada em ${new Date(tv.connectedAt).toLocaleDateString('pt-BR')}`}
+        </div>
+      </div>
+      {!editing && (
+        <div className="actions">
+          <IconButton icon={<IconPencil size={16} />} label="Renomear" aria-label={`Renomear ${name}`} disabled={busy} onClick={() => setEditing(true)} />
+          <IconButton icon={<IconPlugConnectedX size={16} />} label="Desconectar" aria-label={`Desconectar ${name}`} className="btn btn-danger" disabled={busy} onClick={onDisconnect} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -68,6 +122,13 @@ export function TvAccount() {
   const [code, setCode] = useState<{ code: string; link: string; expiresAt: string } | null>(null);
   const [revoking, setRevoking] = useState(false);
   const closeRevoke = useCallback(() => setRevoking(false), []);
+  const [tvs, setTvs] = useState<Tv[] | null>(null);
+  const [disconnecting, setDisconnecting] = useState<Tv | null>(null);
+  const closeDisconnect = useCallback(() => setDisconnecting(null), []);
+  const loadTvs = useCallback(() => {
+    api<{ tvs: Tv[] }>('/api/partner/tvs').then((r) => setTvs(r.tvs)).catch(() => setTvs([]));
+  }, []);
+  useEffect(loadTvs, [loadTvs]);
 
   useEffect(() => {
     api<{ partner: PartnerTv }>('/api/partner')
@@ -112,6 +173,7 @@ export function TvAccount() {
       await api('/api/partner/player-sessions/revoke', { method: 'POST' });
       setCode(null);
       setCodeSet(false);
+      setTvs([]);
       setMsg({ kind: 'ok', text: 'Todas as TVs foram desconectadas. Gere um código novo para conectar de novo.' });
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -121,6 +183,35 @@ export function TvAccount() {
     }
   }
 
+  async function rename(tv: Tv, label: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/api/partner/tvs/${tv.id}`, { method: 'PATCH', body: { label } });
+      setTvs((l) => l?.map((x) => (x.id === tv.id ? { ...x, label: label || null } : x)) ?? l);
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect(tv: Tv) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/api/partner/tvs/${tv.id}`, { method: 'DELETE' });
+      setTvs((l) => l?.filter((x) => x.id !== tv.id) ?? l);
+      setMsg({ kind: 'ok', text: `${tvName(tv)} foi desconectada. Para voltar, ela precisa de um código novo ou do acesso direto.` });
+    } catch (err) {
+      setMsg({ kind: 'error', text: errorMessage(err) });
+    } finally {
+      setDisconnecting(null);
+      setBusy(false);
+    }
+  }
+
+  const online = tvs?.filter((tv) => tv.online).length ?? 0;
   const copy = (text: string) => navigator.clipboard?.writeText(text).then(() => setMsg({ kind: 'ok', text: 'Copiado.' }));
 
   return (
@@ -171,14 +262,29 @@ export function TvAccount() {
           {codeSet ? 'Gerar novo código' : 'Gerar código de acesso'}
         </button>
       </Panel>
-      <TvDiagnostics />
       <Panel
         title="TVs conectadas"
-        description="Se um código vazou ou uma TV saiu do estabelecimento, desconecte todas e conecte de novo com um código novo."
-        icon={<IconPlugConnectedX size={18} />}
+        description={
+          tvs === null ? 'Carregando…'
+            : tvs.length === 0 ? 'Nenhuma TV conectada ainda. Conecte uma com código ou acesso direto.'
+              : `${tvs.length} ${tvs.length === 1 ? 'conectada' : 'conectadas'} · ${online} online agora`
+        }
+        icon={<IconDeviceTv size={18} />}
+        action={<button className="btn" type="button" onClick={loadTvs}>Atualizar</button>}
       >
+        {tvs && tvs.length > 0 && (
+          <div className="list" style={{ marginBottom: 14 }}>
+            {tvs.map((tv) => (
+              <TvRow key={tv.id} tv={tv} busy={busy} onRename={(label) => rename(tv, label)} onDisconnect={() => setDisconnecting(tv)} />
+            ))}
+          </div>
+        )}
+        <p className="muted field-hint" style={{ marginBottom: 10 }}>
+          Uma TV conta como online se buscou anúncios nos últimos 15 minutos. Se um código vazou, desconecte todas e conecte de novo com um código novo.
+        </p>
         <button className="btn btn-danger" type="button" disabled={busy} onClick={() => setRevoking(true)}>Desconectar todas as TVs</button>
       </Panel>
+      <TvDiagnostics tvs={tvs ?? []} />
       <ConfirmDialog
         open={revoking}
         title="Desconectar todas as TVs"
@@ -189,6 +295,17 @@ export function TvAccount() {
         onConfirm={revoke}
       >
         As TVs param de exibir os anúncios até entrarem de novo com um código novo.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={disconnecting !== null}
+        title="Desconectar TV"
+        confirmLabel="Desconectar"
+        danger
+        busy={busy}
+        onCancel={closeDisconnect}
+        onConfirm={() => disconnecting && disconnect(disconnecting)}
+      >
+        {disconnecting && `${tvName(disconnecting)} para de exibir os anúncios até entrar de novo com um código novo ou pelo acesso direto.`}
       </ConfirmDialog>
     </>
   );

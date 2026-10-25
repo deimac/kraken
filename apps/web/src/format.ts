@@ -126,3 +126,29 @@ export function periodEnd(startDay: string, months: number): string {
   target.setDate(Math.min(start.getDate(), lastOfMonth) - 1);
   return isoDay(target);
 }
+
+/** A readable name for a TV from its browser's user agent: "Fire TV", "Samsung (Tizen)", "Chrome no Windows"… */
+export function deviceName(userAgent: string | null): string {
+  if (!userAgent) return 'TV';
+  const ua = userAgent;
+  if (/AFT[A-Z0-9]|Silk|Fire ?TV/i.test(ua)) return 'Fire TV';
+  if (/Tizen/i.test(ua)) return 'Samsung (Tizen)';
+  if (/Web0S|webOS|NetCast/i.test(ua)) return 'LG (webOS)';
+  if (/Roku/i.test(ua)) return 'Roku';
+  if (/CrKey|Chromecast|GoogleTV|Google TV/i.test(ua)) return 'Chromecast / Google TV';
+  if (/Android TV|BRAVIA|; TV\b|AndroidTV/i.test(ua)) return 'Android TV';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador';
+  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return os ? `${browser} no ${os}` : browser;
+}
+
+/** "agora", "há 5 min", "há 2 h", "há 3 dias". */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const min = Math.floor((now - new Date(iso).getTime()) / 60_000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'há 1 dia' : `há ${d} dias`;
+}
