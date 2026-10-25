@@ -57,8 +57,27 @@ Merge/push na `main` dispara build e deploy automáticos. O CI (`.github/workflo
 | `UPLOADS_PER_HOUR` | 30 | opcional; por usuário |
 | `LOG_LEVEL` | `info` | opcional |
 | `APP_VERSION` | — | opcional; senão `SOURCE_COMMIT` (injetado pelo Coolify) ou `dev` |
+| `PUBLIC_URL` | `https://<domínio do Kraken>` | Instagram (ver abaixo); as quatro juntas ou nenhuma |
+| `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | do app **do Instagram** na Meta | segredo; só runtime |
+| `INSTAGRAM_TOKEN_KEY` | `openssl rand -base64 32` | segredo; criptografa os tokens dos parceiros |
 
 Variáveis novas no Coolify vêm marcadas como "Build Variable"; desmarque nas que contêm segredos.
+
+## Instagram (Stories)
+
+Os parceiros cujo plano Kraken inclui Instagram Stories conectam o Instagram da marca em **Configurações**. Com as quatro variáveis ausentes, o recurso fica desligado. Com só algumas definidas, a API não sobe.
+
+1. **HTTPS num domínio próprio** é pré-requisito: a Meta só redireciona para endereços cadastrados em HTTPS.
+2. Em [developers.facebook.com](https://developers.facebook.com), crie um app (tipo Business) e adicione o produto **Instagram**. Em "API setup with Instagram business login", configure o **Business login**:
+   - redirect URI de OAuth: `${PUBLIC_URL}/api/partner/instagram/callback`;
+   - callback de desautorização: `${PUBLIC_URL}/api/instagram/deauthorize`;
+   - callback de exclusão de dados: `${PUBLIC_URL}/api/instagram/data-deletion`.
+3. Copie o **Instagram App ID** e o **Instagram App Secret**, que são diferentes do ID do app do Facebook, para `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`.
+4. Gere a chave com `openssl rand -base64 32` e guarde em `INSTAGRAM_TOKEN_KEY`. Trocar a chave invalida as conexões existentes, e os parceiros precisam reconectar.
+5. **Antes do App Review**, só funcionam as contas do Instagram cadastradas como testers no app (Roles do app → Instagram testers, com o convite aceito no Instagram). Para atender contas de qualquer parceiro, peça **Advanced Access** para `instagram_business_basic` e `instagram_business_content_publish` no App Review. A Meta pede verificação da empresa e um vídeo do fluxo.
+6. No admin, ligue **Inclui Instagram Stories** no plano Kraken do parceiro.
+
+Os tokens duram cerca de 60 dias. A API renova sozinha quando faltam 14 dias ou menos, numa checagem a cada hora. Se a Meta recusar o token (revogado ou vencido), o parceiro vê "Reconectar" em Configurações.
 
 ## Player
 
