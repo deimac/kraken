@@ -50,9 +50,9 @@ export const partners = pgTable(
     refreshSeconds: integer('refresh_seconds').notNull().default(300),
     // Each TV plays the ads in its own random order (same proportions); false: every TV follows the same order.
     shuffle: boolean('shuffle').notNull().default(true),
-    // YouTube mode (proof of concept): the TV plays the partner's playlists in the official player and breaks for ads.
-    // The YouTube account on the TV (Premium or not) is the partner's; enabling requires accepting the terms.
-    youtubeEnabled: boolean('youtube_enabled').notNull().default(false),
+    // YouTube mode (proof of concept), turned on per TV (sessions.youtube): those TVs play the partner's playlists in
+    // the official player and break for ads. The YouTube account on the TV (Premium or not) is the partner's; turning
+    // a TV on requires accepting the terms.
     breakEveryVideos: integer('break_every_videos').notNull().default(3), // ad break after this many videos
     breakMaxItems: integer('break_max_items').notNull().default(2), // ads per break
     youtubeTermsAcceptedAt: timestamp('youtube_terms_accepted_at', { withTimezone: true }),
@@ -143,6 +143,8 @@ export const sessions = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     userAgent: text('user_agent'),
     label: text('label'),
+    // This TV plays the partner's YouTube playlists between ad breaks; the other TVs only play ads.
+    youtube: boolean('youtube').notNull().default(false),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );

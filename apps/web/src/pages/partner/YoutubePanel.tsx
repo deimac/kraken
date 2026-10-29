@@ -1,11 +1,11 @@
 import { IconArrowDown, IconArrowUp, IconBrandYoutube, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { ApiError, api } from '../../api';
 import { errorMessage } from '../../messages';
 import { Field, IconButton, Notice, Panel } from '../../ui';
 
 interface YoutubeSettings {
-  youtubeEnabled: boolean;
   breakEveryVideos: number;
   breakMaxItems: number;
   youtubeTermsAcceptedAt: string | null;
@@ -16,12 +16,12 @@ const MAX_PLAYLISTS = 20;
 const listUrl = (id: string) => `https://www.youtube.com/playlist?list=${id}`;
 
 /**
- * YouTube mode (test phase): the TVs play the establishment's playlists in YouTube's own player and stop for an ad
- * break every few videos. The YouTube account signed in on the TV is the establishment's own.
+ * YouTube mode (test phase): the TVs switched on in "Conta da TV" play the establishment's playlists in YouTube's own
+ * player and stop for an ad break every few videos; the other TVs only play ads. The YouTube account signed in on
+ * the TV is the establishment's own.
  */
 export function YoutubePanel() {
   const [settings, setSettings] = useState<YoutubeSettings | null>(null);
-  const [enabled, setEnabled] = useState(false);
   const [every, setEvery] = useState(3);
   const [items, setItems] = useState(2);
   const [terms, setTerms] = useState(false);
@@ -36,7 +36,6 @@ export function YoutubePanel() {
     ])
       .then(([p, l]) => {
         setSettings(p.partner);
-        setEnabled(p.partner.youtubeEnabled);
         setEvery(p.partner.breakEveryVideos);
         setItems(p.partner.breakMaxItems);
         setRows(l.playlists.map((pl) => ({ url: listUrl(pl.playlistId), title: pl.title })));
@@ -45,7 +44,7 @@ export function YoutubePanel() {
   }, []);
 
   if (!settings) return msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : null;
-  const needsTerms = enabled && !settings.youtubeTermsAcceptedAt;
+  const needsTerms = !settings.youtubeTermsAcceptedAt;
 
   const update = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (i: number, by: -1 | 1) => {
@@ -63,11 +62,11 @@ export function YoutubePanel() {
       await api('/api/partner/youtube-playlists', { method: 'PUT', body: { playlists: filled } });
       const r = await api<{ partner: YoutubeSettings }>('/api/partner/settings', {
         method: 'PATCH',
-        body: { youtubeEnabled: enabled, breakEveryVideos: every, breakMaxItems: items, ...(needsTerms && terms ? { youtubeTermsAccepted: true } : {}) },
+        body: { breakEveryVideos: every, breakMaxItems: items, ...(needsTerms && terms ? { youtubeTermsAccepted: true } : {}) },
       });
       setSettings(r.partner);
       setRows(filled);
-      setMsg({ kind: 'ok', text: 'Modo YouTube salvo. As TVs aplicam na próxima busca por anúncios.' });
+      setMsg({ kind: 'ok', text: 'Modo YouTube salvo. As TVs no modo YouTube aplicam na próxima busca por anúncios.' });
     } catch (err) {
       const index = err instanceof ApiError ? (err.data?.index as number | undefined) : undefined;
       const which = index === undefined ? '' : ` (playlist ${index + 1})`;
@@ -81,18 +80,18 @@ export function YoutubePanel() {
     <form onSubmit={save}>
       <Panel
         title="Modo YouTube (teste)"
-        description="As TVs tocam as playlists do estabelecimento no player oficial do YouTube e, a cada tantos vídeos, entram os anúncios."
+        description="As TVs no modo YouTube tocam as playlists do estabelecimento no player oficial do YouTube e, a cada tantos vídeos, entram os anúncios."
         icon={<IconBrandYoutube size={18} />}
       >
         <div className="settings-stack">
           {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-          <label className="check">
-            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-            Ligar o modo YouTube nas TVs
-          </label>
+          <p className="field-hint muted">
+            Vale só para as TVs em que você ligar o modo YouTube, em <Link to="/parceiro/tv">Conta da TV</Link>. As outras
+            continuam só com os anúncios.
+          </p>
           {needsTerms && (
             <label className="check">
-              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} required />
+              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
               <span>
                 A conta do YouTube aberta nas TVs é do estabelecimento, assim como a licença de música ambiente (ECAD).
                 O Kraken não bloqueia nem altera os anúncios do YouTube: sem YouTube Premium, eles aparecem normalmente.
@@ -128,8 +127,8 @@ export function YoutubePanel() {
               </div>
             </div>
           ))}
-          {enabled && !rows.some((r) => r.url.trim()) && (
-            <Notice kind="info">Sem playlists, as TVs continuam só com os anúncios.</Notice>
+          {!rows.some((r) => r.url.trim()) && (
+            <Notice kind="info">Sem playlists, mesmo as TVs no modo YouTube ficam só com os anúncios.</Notice>
           )}
           {rows.length < MAX_PLAYLISTS && (
             <div>

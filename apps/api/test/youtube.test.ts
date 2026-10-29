@@ -38,18 +38,23 @@ describe('playlistIdFrom', () => {
 });
 
 describe('YouTube mode', () => {
-  it('needs the terms accepted before it can be turned on', async () => {
-    const refused = await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: true });
+  const tvsAfterManifest = async (cookie: string) => {
+    await req('GET', '/api/player/manifest', cookie);
+    return (await req('GET', '/api/partner/tvs', s.gerenteA)).json().tvs as { id: string }[];
+  };
+
+  it('needs the terms accepted before a TV can be switched on', async () => {
+    const [one] = await tvsAfterManifest(tv);
+    const refused = await req('PATCH', `/api/partner/tvs/${one!.id}`, s.gerenteA, { youtube: true });
     expect(refused.statusCode).toBe(400);
     expect(refused.json()).toEqual({ error: 'youtube_terms_required' });
 
-    const on = await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: true, youtubeTermsAccepted: true, breakEveryVideos: 4, breakMaxItems: 1 });
-    expect(on.json().partner).toMatchObject({ youtubeEnabled: true, breakEveryVideos: 4, breakMaxItems: 1 });
-    expect(on.json().partner.youtubeTermsAcceptedAt).toBeTruthy();
-    // Accepted once: turning it off and on again needs no new acceptance.
-    await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: false });
-    expect((await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: true })).statusCode).toBe(200);
+    const saved = await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeTermsAccepted: true, breakEveryVideos: 4, breakMaxItems: 1 });
+    expect(saved.json().partner).toMatchObject({ breakEveryVideos: 4, breakMaxItems: 1 });
+    expect(saved.json().partner.youtubeTermsAcceptedAt).toBeTruthy();
     expect((await req('PATCH', '/api/partner/settings', s.gerenteA, { breakEveryVideos: 0 })).statusCode).toBe(400);
+    expect((await req('PATCH', `/api/partner/tvs/${one!.id}`, s.gerenteB, { youtube: false })).statusCode).toBe(404);
+    expect((await req('PATCH', `/api/partner/tvs/${one!.id}`, s.gerenteA, {})).statusCode).toBe(400);
   });
 
   it('keeps the playlists in order, per partner', async () => {
@@ -72,12 +77,26 @@ describe('YouTube mode', () => {
     expect((await req('GET', '/api/partner/youtube-playlists', s.gerenteA)).json().playlists).toHaveLength(2);
   });
 
-  it('sends the playlists to the TV only while the mode is on', async () => {
-    expect((await req('GET', '/api/player/manifest', tv)).json().youtube).toEqual({ playlists: [LIST_B, LIST_A], breakEveryVideos: 4, breakMaxItems: 1 });
-    await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: false });
+  it('sends the playlists only to the TVs switched on, the others keep playing only ads', async () => {
+    const other = await loginTv(t.app, 'tv@parceiro-a', 'senha-tv-123');
+    await req('GET', '/api/player/manifest', other);
+    const tvs = (await req('GET', '/api/partner/tvs', s.gerenteA)).json().tvs as { id: string; youtube: boolean }[];
+    expect(tvs).toHaveLength(2);
+    expect(tvs.every((x) => !x.youtube)).toBe(true);
     expect((await req('GET', '/api/player/manifest', tv)).json().youtube).toBeUndefined();
-    await req('PATCH', '/api/partner/settings', s.gerenteA, { youtubeEnabled: true });
+
+    // Which session is `tv`: switch each on in turn and see which manifest changes.
+    const first = tvs[0]!.id;
+    expect((await req('PATCH', `/api/partner/tvs/${first}`, s.gerenteA, { youtube: true })).statusCode).toBe(204);
+    const [a, b] = [(await req('GET', '/api/player/manifest', tv)).json().youtube, (await req('GET', '/api/player/manifest', other)).json().youtube];
+    expect([a, b].filter(Boolean)).toEqual([{ playlists: [LIST_B, LIST_A], breakEveryVideos: 4, breakMaxItems: 1 }]);
+    expect((await req('GET', '/api/partner/tvs', s.gerenteA)).json().tvs.find((x: { id: string }) => x.id === first).youtube).toBe(true);
+
+    await req('PATCH', `/api/partner/tvs/${first}`, s.gerenteA, { label: 'Musculação' });
+    expect((await req('GET', '/api/partner/tvs', s.gerenteA)).json().tvs.find((x: { id: string }) => x.id === first)).toMatchObject({ label: 'Musculação', youtube: true });
+
     await req('PUT', '/api/partner/youtube-playlists', s.gerenteA, { playlists: [] });
     expect((await req('GET', '/api/player/manifest', tv)).json().youtube).toBeUndefined();
+    expect((await req('GET', '/api/player/manifest', other)).json().youtube).toBeUndefined();
   });
 });

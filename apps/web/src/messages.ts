@@ -29,7 +29,7 @@ const MESSAGES: Record<string, string> = {
   plan_limit: 'O plano desta assinatura não tem mais vagas para esse tipo de mídia.',
   video_too_long: 'O vídeo é mais longo do que o plano permite.',
   has_subscriptions: 'Este anunciante tem assinaturas; arquive em vez de excluir.',
-  youtube_terms_required: 'Para ligar o modo YouTube, confirme o termo sobre a conta e a música ambiente.',
+  youtube_terms_required: 'Para ligar o modo YouTube numa TV, confirme antes o termo em Configurações → Modo YouTube.',
   invalid_playlist: 'Endereço de playlist inválido. Copie o endereço com "list=" da playlist no YouTube (mixes automáticos não servem).',
   duplicate_playlist: 'Essa playlist já está na lista.',
   storage_full: 'O servidor está sem espaço para novos arquivos. Avise o administrador.',

@@ -21,7 +21,7 @@ const ISSUE_LABEL: Record<string, string> = {
 };
 
 /** One TV browser signed in to the player (a TV session on the server). */
-interface Tv { id: string; label: string | null; userAgent: string | null; connectedAt: string; lastSeenAt: string | null; online: boolean }
+interface Tv { id: string; label: string | null; youtube: boolean; userAgent: string | null; connectedAt: string; lastSeenAt: string | null; online: boolean }
 
 const tvName = (tv: { label: string | null; userAgent: string | null }) => tv.label || deviceName(tv.userAgent);
 
@@ -67,8 +67,8 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
   );
 }
 
-function TvRow({ tv, busy, onRename, onDisconnect }: {
-  tv: Tv; busy: boolean; onRename: (label: string) => Promise<void>; onDisconnect: () => void;
+function TvRow({ tv, busy, onRename, onYoutube, onDisconnect }: {
+  tv: Tv; busy: boolean; onRename: (label: string) => Promise<void>; onYoutube: (on: boolean) => void; onDisconnect: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(tv.label ?? '');
@@ -99,6 +99,10 @@ function TvRow({ tv, busy, onRename, onDisconnect }: {
           {tv.lastSeenAt ? ` · vista ${timeAgo(tv.lastSeenAt)}` : ' · ainda não buscou anúncios'}
           {` · conectada em ${new Date(tv.connectedAt).toLocaleDateString('pt-BR')}`}
         </div>
+        <label className="check tv-youtube">
+          <input type="checkbox" checked={tv.youtube} disabled={busy} onChange={(e) => onYoutube(e.target.checked)} />
+          Modo YouTube: playlists com intervalos de anúncios
+        </label>
       </div>
       {!editing && (
         <div className="actions">
@@ -186,12 +190,16 @@ export function TvAccount() {
     }
   }
 
-  async function rename(tv: Tv, label: string) {
+  async function change(tv: Tv, patch: { label: string } | { youtube: boolean }) {
     setBusy(true);
     setMsg(null);
     try {
-      await api(`/api/partner/tvs/${tv.id}`, { method: 'PATCH', body: { label } });
-      setTvs((l) => l?.map((x) => (x.id === tv.id ? { ...x, label: label || null } : x)) ?? l);
+      await api(`/api/partner/tvs/${tv.id}`, { method: 'PATCH', body: patch });
+      const applied = 'label' in patch ? { label: patch.label || null } : patch;
+      setTvs((l) => l?.map((x) => (x.id === tv.id ? { ...x, ...applied } : x)) ?? l);
+      if ('youtube' in patch) {
+        setMsg({ kind: 'ok', text: `${tvName(tv)} ${patch.youtube ? 'passa para o modo YouTube' : 'volta a tocar só anúncios'} na próxima busca por anúncios.` });
+      }
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
     } finally {
@@ -278,7 +286,13 @@ export function TvAccount() {
         {tvs && tvs.length > 0 && (
           <div className="list" style={{ marginBottom: 14 }}>
             {tvs.map((tv) => (
-              <TvRow key={tv.id} tv={tv} busy={busy} onRename={(label) => rename(tv, label)} onDisconnect={() => setDisconnecting(tv)} />
+              <TvRow
+                key={tv.id}
+                tv={tv}
+                busy={busy}
+                onRename={(label) => change(tv, { label })}
+                onYoutube={(youtube) => void change(tv, { youtube })}
+                onDisconnect={() => setDisconnecting(tv)} />
             ))}
           </div>
         )}

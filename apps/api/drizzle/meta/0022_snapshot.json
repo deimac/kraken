@@ -1,5 +1,5 @@
 {
-  "id": "b53f927e-0d9f-493c-a13e-cfae296b09f2",
+  "id": "a68a1005-7657-4876-a757-48aaaeccbf99",
   "prevId": "b1077706-d696-4bdc-823f-e6fae9d3c285",
   "version": "7",
   "dialect": "postgresql",
@@ -1208,13 +1208,6 @@
           "notNull": true,
           "default": true
         },
-        "youtube_enabled": {
-          "name": "youtube_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "break_every_videos": {
           "name": "break_every_videos",
           "type": "integer",
@@ -1669,6 +1662,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "youtube": {
+          "name": "youtube",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {

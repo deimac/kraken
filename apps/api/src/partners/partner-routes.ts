@@ -18,7 +18,11 @@ export const TV_ONLINE_MS = 15 * 60_000;
 /** TVs not heard from in this long (unplugged, browser data cleared) drop off the list. */
 const TV_LIST_DAYS = 30;
 const TvParams = z.object({ id: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
-const TvLabel = z.object({ label: z.string().trim().max(40) }).strict();
+const TvChange = z
+  .object({ label: z.string().trim().max(40), youtube: z.boolean() })
+  .partial()
+  .strict()
+  .refine((b) => Object.keys(b).length > 0);
 
 const CODE_TTL_MS = 24 * 3_600_000;
 
@@ -30,8 +34,7 @@ const Settings = z
     playerOpen: z.boolean(),
     refreshSeconds: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(300)]),
     shuffle: z.boolean(),
-    youtubeEnabled: z.boolean(),
-    // Turning YouTube mode on the first time: the partner confirms the account and the music licence are theirs.
+    // Before the first TV goes to YouTube mode: the partner confirms the account and the music licence are theirs.
     youtubeTermsAccepted: z.literal(true),
     breakEveryVideos: z.number().int().min(1).max(50),
     breakMaxItems: z.number().int().min(1).max(20),
@@ -90,7 +93,7 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
     if (!player) return { tvs: [] };
     const now = Date.now();
     const rows = await db
-      .select({ id: sessions.id, label: sessions.label, userAgent: sessions.userAgent, connectedAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt })
+      .select({ id: sessions.id, label: sessions.label, youtube: sessions.youtube, userAgent: sessions.userAgent, connectedAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt })
       .from(sessions)
       .where(and(
         eq(sessions.userId, player.id),
@@ -103,11 +106,17 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
 
   app.patch('/api/partner/tvs/:id', async (req, reply) => {
     const params = parse(TvParams, req.params, reply);
-    const body = params && parse(TvLabel, req.body, reply);
+    const body = params && parse(TvChange, req.body, reply);
     if (!params || !body) return reply;
-    const player = await playerOf(req.user!.partnerId!);
+    const partnerId = req.user!.partnerId!;
+    if (body.youtube) {
+      const [p] = await db.select({ termsAt: partners.youtubeTermsAcceptedAt }).from(partners).where(eq(partners.id, partnerId));
+      if (!p!.termsAt) return reply.code(400).send({ error: 'youtube_terms_required' });
+    }
+    const player = await playerOf(partnerId);
+    const change = { ...(body.label !== undefined ? { label: body.label || null } : {}), ...(body.youtube !== undefined ? { youtube: body.youtube } : {}) };
     const [tv] = player
-      ? await db.update(sessions).set({ label: body.label || null }).where(and(eq(sessions.id, params.id), eq(sessions.userId, player.id))).returning({ id: sessions.id })
+      ? await db.update(sessions).set(change).where(and(eq(sessions.id, params.id), eq(sessions.userId, player.id))).returning({ id: sessions.id })
       : [];
     if (!tv) return reply.code(404).send({ error: 'not_found' });
     return reply.code(204).send();
@@ -140,7 +149,6 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
     const partnerId = req.user!.partnerId!;
     const [current] = await db.select({ termsAt: partners.youtubeTermsAcceptedAt }).from(partners).where(eq(partners.id, partnerId));
     const termsAt = current!.termsAt ?? (youtubeTermsAccepted ? new Date() : null);
-    if (body.youtubeEnabled && !termsAt) return reply.code(400).send({ error: 'youtube_terms_required' });
     const [partner] = await db
       .update(partners)
       .set({ ...body, youtubeTermsAcceptedAt: termsAt, updatedAt: new Date() })

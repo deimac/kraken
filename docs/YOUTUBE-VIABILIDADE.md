@@ -6,9 +6,14 @@ ou sem playlists, a TV funciona exatamente como antes.
 
 ## Como funciona
 
-- **Painel** (Configurações → Modo YouTube): o parceiro liga o modo, aceita o termo uma vez e define o intervalo
-  ("a cada N vídeos") e quantos anúncios entram por intervalo. Também monta a lista de playlists em ordem, colando o
-  endereço do YouTube com `list=`.
+- **Painel**:
+  - Em Configurações → Modo YouTube, o parceiro aceita o termo uma vez e define o intervalo ("a cada N vídeos") e
+    quantos anúncios entram por intervalo. Também monta a lista de playlists em ordem, colando o endereço do YouTube
+    com `list=`.
+  - Em Conta da TV → TVs conectadas, liga o **Modo YouTube** em cada TV que deve tocar as playlists. As outras TVs
+    continuam só com anúncios.
+  - A escolha fica na sessão da TV: se a TV for desconectada e entrar de novo, ela volta só com anúncios e é preciso
+    ligar outra vez.
 - **TV**: o player oficial do YouTube (IFrame Player API) ocupa a tela toda. Quando um vídeo termina e a conta chega
   a N, o player do YouTube é **destruído** e o intervalo usa a mesma rotação, o mesmo proof-of-play e o mesmo
   decodificador dos anúncios de hoje. Depois do intervalo, o YouTube volta no vídeo seguinte.
@@ -49,7 +54,8 @@ sem anúncios".
 
 ## A validar na TV real (Fire TV Silk)
 
-Passos do `docs/FIRE-TV.md`, com uma playlist pública e o modo ligado (intervalo a cada 1 vídeo para testar rápido).
+Passos do `docs/FIRE-TV.md`, com uma playlist pública e o modo ligado na TV de teste (intervalo a cada 1 vídeo para
+testar rápido).
 
 | # | Pergunta | Resultado |
 |---|---|---|

@@ -301,6 +301,7 @@ a.sub-who-item:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .tv-rename input { flex: 1 1 180px; min-width: 0; }
 .tv-issue-icon { color: #b97700; background: var(--pending-bg); }
 .tv-row .actions { flex: none; }
+.tv-youtube { margin-top: 6px; font-size: 0.9em; }
 @media (max-width: 720px) { .tv-row { flex-wrap: wrap; } .tv-row .actions { width: 100%; } }
 
 /* Minhas Mídias (the partner's own media). */

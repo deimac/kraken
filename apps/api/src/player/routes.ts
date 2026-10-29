@@ -81,7 +81,6 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
         transitionMs: partners.transitionMs,
         refreshSeconds: partners.refreshSeconds,
         shuffle: partners.shuffle,
-        youtubeEnabled: partners.youtubeEnabled,
         breakEveryVideos: partners.breakEveryVideos,
         breakMaxItems: partners.breakMaxItems,
       })
@@ -111,7 +110,9 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
       req.log.warn({ err, partnerId }, 'tv heartbeat not recorded');
     }
     const items = await listEligible(db, partnerId);
-    const playlists = p!.youtubeEnabled
+    // YouTube mode is per TV: only the TVs the partner switched on get the playlists.
+    const [tv] = token ? await db.select({ youtube: sessions.youtube }).from(sessions).where(eq(sessions.id, sessionIdFor(token))) : [];
+    const playlists = tv?.youtube
       ? await db
         .select({ id: partnerYoutubePlaylists.playlistId })
         .from(partnerYoutubePlaylists)
