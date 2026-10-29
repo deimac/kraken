@@ -15,6 +15,9 @@ const ISSUE_LABEL: Record<string, string> = {
   play_rejected: 'A TV recusou reproduzir o vídeo',
   stalled: 'Vídeo travou durante a exibição',
   video_error: 'Erro durante o vídeo',
+  youtube_error: 'Vídeo do YouTube não pode tocar fora do YouTube (pulado)',
+  youtube_stalled: 'YouTube não começou a tocar (pulado)',
+  youtube_api: 'Não foi possível carregar o YouTube',
 };
 
 /** One TV browser signed in to the player (a TV session on the server). */

@@ -10,6 +10,7 @@ import './style.css';
 import type { Manifest } from './types';
 import { watchVersion } from './version';
 import { keepScreenOn } from './wake-lock';
+import { createYoutubeProgram } from './youtube';
 
 const root = document.getElementById('app')!;
 
@@ -30,6 +31,13 @@ async function start() {
     issues = [];
     void api('/api/player/events', { method: 'POST', body: { events: batch } }).catch(() => undefined);
   };
+  const program = createYoutubeProgram({
+    root,
+    onIssue: (issue) => {
+      issues.push({ ...issue, at: new Date().toISOString() });
+      issues = issues.slice(-50);
+    },
+  });
   screen.showWaiting(true);
   const seenVersion = watchVersion(() => location.reload());
   const fetchManifest = async () => {
@@ -41,7 +49,10 @@ async function start() {
     onUnauthorized: () => location.reload(),
   });
   mountControls(root, {
-    setMuted: (m) => screen.setMuted(m),
+    setMuted: (m) => {
+      screen.setMuted(m);
+      program.setMuted(m);
+    },
     logout: async () => {
       await api('/api/player/logout', { method: 'POST' }).catch(() => undefined);
       location.reload();
@@ -65,6 +76,7 @@ async function start() {
     manifest: () => manifest.current(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     running: () => true,
+    program,
     // Only ads shown to the end count as insertions (spec §9).
     onPlayed: (item, result) => {
       if (result !== 'completed') return;

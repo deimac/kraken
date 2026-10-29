@@ -5,10 +5,11 @@ import { requireRole } from '../auth/guard';
 import { hashPassword } from '../auth/password';
 import { deleteUserSessions } from '../auth/sessions';
 import type { Db } from '../db/client';
-import { partners, sessions, users } from '../db/schema';
+import { partnerYoutubePlaylists, partners, sessions, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { ensurePlayerUser } from '../player/account';
 import { generateTvCode, hashTvCode } from '../player/code';
+import { playlistIdFrom } from '../youtube/playlist';
 import { visiblePartner } from './visible';
 
 const DAY_MS = 86_400_000;
@@ -29,8 +30,19 @@ const Settings = z
     playerOpen: z.boolean(),
     refreshSeconds: z.union([z.literal(15), z.literal(30), z.literal(60), z.literal(300)]),
     shuffle: z.boolean(),
+    youtubeEnabled: z.boolean(),
+    // Turning YouTube mode on the first time: the partner confirms the account and the music licence are theirs.
+    youtubeTermsAccepted: z.literal(true),
+    breakEveryVideos: z.number().int().min(1).max(50),
+    breakMaxItems: z.number().int().min(1).max(20),
   })
   .partial()
+  .strict();
+const MAX_PLAYLISTS = 20;
+const Playlists = z
+  .object({
+    playlists: z.array(z.object({ url: z.string().trim().min(1).max(500), title: z.string().trim().max(80).default('') }).strict()).max(MAX_PLAYLISTS),
+  })
   .strict();
 
 // partnerId always comes from the session, never from the request.
@@ -122,14 +134,46 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
   }));
 
   app.patch('/api/partner/settings', async (req, reply) => {
-    const body = parse(Settings, req.body, reply);
-    if (!body) return reply;
+    const parsed = parse(Settings, req.body, reply);
+    if (!parsed) return reply;
+    const { youtubeTermsAccepted, ...body } = parsed;
+    const partnerId = req.user!.partnerId!;
+    const [current] = await db.select({ termsAt: partners.youtubeTermsAcceptedAt }).from(partners).where(eq(partners.id, partnerId));
+    const termsAt = current!.termsAt ?? (youtubeTermsAccepted ? new Date() : null);
+    if (body.youtubeEnabled && !termsAt) return reply.code(400).send({ error: 'youtube_terms_required' });
     const [partner] = await db
       .update(partners)
-      .set({ ...body, updatedAt: new Date() })
-      .where(eq(partners.id, req.user!.partnerId!))
+      .set({ ...body, youtubeTermsAcceptedAt: termsAt, updatedAt: new Date() })
+      .where(eq(partners.id, partnerId))
       .returning();
     return { partner: visiblePartner(partner!) };
+  });
+
+  app.get('/api/partner/youtube-playlists', async (req) => ({
+    playlists: await db
+      .select({ playlistId: partnerYoutubePlaylists.playlistId, title: partnerYoutubePlaylists.title })
+      .from(partnerYoutubePlaylists)
+      .where(eq(partnerYoutubePlaylists.partnerId, req.user!.partnerId!))
+      .orderBy(asc(partnerYoutubePlaylists.position)),
+  }));
+
+  /** Replaces the whole list, in the order the TV plays it. Each entry is a YouTube address with `list=` or the id. */
+  app.put('/api/partner/youtube-playlists', async (req, reply) => {
+    const body = parse(Playlists, req.body, reply);
+    if (!body) return reply;
+    const partnerId = req.user!.partnerId!;
+    const rows: { playlistId: string; title: string }[] = [];
+    for (const [index, p] of body.playlists.entries()) {
+      const playlistId = playlistIdFrom(p.url);
+      if (!playlistId) return reply.code(400).send({ error: 'invalid_playlist', index });
+      if (rows.some((r) => r.playlistId === playlistId)) return reply.code(400).send({ error: 'duplicate_playlist', index });
+      rows.push({ playlistId, title: p.title });
+    }
+    await db.transaction(async (tx) => {
+      await tx.delete(partnerYoutubePlaylists).where(eq(partnerYoutubePlaylists.partnerId, partnerId));
+      if (rows.length) await tx.insert(partnerYoutubePlaylists).values(rows.map((r, position) => ({ ...r, partnerId, position })));
+    });
+    return { playlists: rows };
   });
 
   app.put('/api/partner/player-account', async (req, reply) => {

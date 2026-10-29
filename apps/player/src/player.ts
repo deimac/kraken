@@ -1,5 +1,6 @@
 import { createRotation, type Rotation } from './rotation';
 import type { Item, Manifest, Transition } from './types';
+import type { Program } from './youtube';
 
 export type PlayResult = 'completed' | 'failed';
 
@@ -30,7 +31,13 @@ interface Deps {
   idleMs?: number;
   /** Source of randomness for a per-TV order (tests pass a fixed one). */
   random?: () => number;
+  /** YouTube mode: plays the partner's playlists between ad breaks when the manifest has them. */
+  program?: Program;
+  now?: () => number;
 }
+
+/** When no YouTube video plays (no network to YouTube, every playlist broken), ads only for this long before retrying. */
+const PROGRAM_RETRY_MS = 5 * 60_000;
 
 /** Identity of what the rotation depends on; polls returning the same content keep the rotation. */
 function signature(m: Manifest): string {
@@ -48,10 +55,15 @@ export async function runPlayer(deps: Deps): Promise<void> {
   type Pending = { item: Item; ready: Promise<boolean>; retried?: boolean };
   let pending: Pending | null = null;
   let failures = 0;
+  const now = deps.now ?? Date.now;
+  // YouTube mode: ads still owed in the current break (0: back to YouTube) and when to retry a YouTube that failed.
+  let breakLeft = 0;
+  let programRetryAt = 0;
 
   while (deps.running()) {
     const m = deps.manifest();
-    if (!m || m.items.length === 0) {
+    const program = deps.program && m?.youtube?.playlists.length && now() >= programRetryAt ? m.youtube : null;
+    if (!m || (m.items.length === 0 && !program)) {
       pending = null;
       screen.showWaiting(true);
       await deps.sleep(idleMs);
@@ -73,6 +85,23 @@ export async function runPlayer(deps: Deps): Promise<void> {
         if (!stillListed) pending = null;
       }
     }
+    if (program && (breakLeft === 0 || m.items.length === 0)) {
+      // The ads' stage stays underneath with nothing decoding: the TV may have a single video decoder.
+      pending = null;
+      screen.freezeVideo?.();
+      screen.showWaiting(false);
+      const ended = await deps.program!.play(program, program.breakEveryVideos);
+      if (ended === 0) {
+        programRetryAt = now() + PROGRAM_RETRY_MS;
+        if (m.items.length === 0) {
+          screen.showWaiting(true);
+          await deps.sleep(idleMs);
+        }
+      }
+      // After a failed block, ads alone until the retry; then straight back to YouTube.
+      breakLeft = ended === 0 ? 0 : program.breakMaxItems;
+      continue;
+    }
     if (!pending) {
       const first = rotation!.next()!;
       pending = { item: first, ready: screen.preload(first) };
@@ -89,8 +118,13 @@ export async function runPlayer(deps: Deps): Promise<void> {
       }
       failures++;
       if (failures >= m.items.length) {
-        // Nothing loads (network down, broken files): rest instead of spinning.
         failures = 0;
+        // No ad loads: end the break and go back to YouTube.
+        if (program) {
+          breakLeft = 0;
+          continue;
+        }
+        // Nothing loads (network down, broken files): rest instead of spinning.
         screen.showWaiting(true);
         await deps.sleep(idleMs);
       }
@@ -99,6 +133,13 @@ export async function runPlayer(deps: Deps): Promise<void> {
 
     screen.showWaiting(false);
     const playing = screen.present(current.item);
+    if (program && --breakLeft === 0) {
+      // Last ad of the break: nothing to load after it, YouTube comes next.
+      const result = await playing;
+      deps.onPlayed?.(current.item, result);
+      if (result === 'completed') failures = 0;
+      continue;
+    }
     const next = rotation!.next()!;
     // Fire TV and many TVs decode one video at a time: loading the next video while one plays turns both black.
     // Video after video waits for the first to end (its last frame stays on screen); images load meanwhile.

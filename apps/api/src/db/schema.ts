@@ -50,9 +50,17 @@ export const partners = pgTable(
     refreshSeconds: integer('refresh_seconds').notNull().default(300),
     // Each TV plays the ads in its own random order (same proportions); false: every TV follows the same order.
     shuffle: boolean('shuffle').notNull().default(true),
+    // YouTube mode (proof of concept): the TV plays the partner's playlists in the official player and breaks for ads.
+    // The YouTube account on the TV (Premium or not) is the partner's; enabling requires accepting the terms.
+    youtubeEnabled: boolean('youtube_enabled').notNull().default(false),
+    breakEveryVideos: integer('break_every_videos').notNull().default(3), // ad break after this many videos
+    breakMaxItems: integer('break_max_items').notNull().default(2), // ads per break
+    youtubeTermsAcceptedAt: timestamp('youtube_terms_accepted_at', { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
+    check('partners_break_every_check', sql`${t.breakEveryVideos} between 1 and 50`),
+    check('partners_break_items_check', sql`${t.breakMaxItems} between 1 and 20`),
     check('partners_refresh_check', sql`${t.refreshSeconds} in (15, 30, 60, 300)`),
     check('partners_status_check', sql`${t.status} in ('active', 'inactive')`),
     check(
@@ -336,4 +344,18 @@ export const instagramConnections = pgTable(
     ...timestamps,
   },
   (t) => [check('instagram_connections_status_check', sql`${t.status} in ('connected', 'needs_reconnect')`)],
+);
+
+/** The partner's YouTube playlists, played in `position` order and looped (YouTube mode). */
+export const partnerYoutubePlaylists = pgTable(
+  'partner_youtube_playlists',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    partnerId: uuid('partner_id').notNull().references(() => partners.id, { onDelete: 'cascade' }),
+    playlistId: text('playlist_id').notNull(), // the `list=` of the YouTube address
+    title: text('title').notNull().default(''),
+    position: integer('position').notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('partner_youtube_playlists_partner_playlist_uq').on(t.partnerId, t.playlistId)],
 );

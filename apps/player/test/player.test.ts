@@ -188,3 +188,49 @@ describe('runPlayer ad order', () => {
     expect(await order(false, () => 0.99)).toBe(await order(false, () => 0.01));
   });
 });
+
+describe('runPlayer in YouTube mode', () => {
+  const youtube = { playlists: ['PL1'], breakEveryVideos: 3, breakMaxItems: 2 };
+  const withYoutube = (items: Item[]): Manifest => ({ ...manifest(items), youtube });
+
+  it('alternates YouTube blocks with ad breaks, freeing the decoder before YouTube', async () => {
+    const screen = new FakeScreen();
+    const program = { play: vi.fn(async () => { screen.log.push('youtube'); return 3; }), setMuted: vi.fn() };
+    await runPlayer({ screen, manifest: () => withYoutube([video('A'), item('B')]), sleep: async () => {}, running: until(6), program });
+    const flow = screen.log.filter((l) => l === 'youtube' || l.startsWith('present'));
+    expect(flow).toEqual(['youtube', 'present A', 'present B', 'youtube', 'present A', 'present B']);
+    expect(program.play).toHaveBeenCalledWith(youtube, 3);
+    // Nothing is loaded after the last ad of a break: YouTube needs the decoder.
+    const lastAd = screen.log.indexOf('present B');
+    expect(screen.log.slice(lastAd, screen.log.indexOf('youtube', lastAd))).not.toContain('preload A');
+  });
+
+  it('plays YouTube alone when there are no ads', async () => {
+    const screen = new FakeScreen();
+    const program = { play: vi.fn(async () => 3), setMuted: vi.fn() };
+    await runPlayer({ screen, manifest: () => withYoutube([]), sleep: async () => {}, running: until(3), program });
+    expect(program.play).toHaveBeenCalledTimes(3);
+    expect(screen.present).not.toHaveBeenCalled();
+  });
+
+  it('falls back to ads only for a while when YouTube plays nothing', async () => {
+    const screen = new FakeScreen();
+    let clock = 0;
+    const program = { play: vi.fn(async () => 0), setMuted: vi.fn() };
+    await runPlayer({
+      screen, manifest: () => withYoutube([item('A')]), sleep: async () => {}, running: until(7), program, now: () => clock,
+      onPlayed: () => { clock += 60_000; },
+    });
+    // tried once, then ads only until 5 minutes passed, then YouTube again right away
+    expect(program.play).toHaveBeenCalledTimes(2);
+    expect(screen.present).toHaveBeenCalledTimes(5);
+  });
+
+  it('ignores YouTube when the TV has no program (older builds) or the manifest has no playlists', async () => {
+    const screen = new FakeScreen();
+    const program = { play: vi.fn(async () => 3), setMuted: vi.fn() };
+    await runPlayer({ screen, manifest: () => manifest([item('A')]), sleep: async () => {}, running: until(3), program });
+    expect(program.play).not.toHaveBeenCalled();
+    expect(screen.present).toHaveBeenCalledTimes(3);
+  });
+});

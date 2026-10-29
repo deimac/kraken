@@ -25,6 +25,13 @@ export interface Item {
   media: MediaRef;
 }
 
+/** YouTube mode: the partner's playlists, with an ad break of `breakMaxItems` ads after every `breakEveryVideos` videos. */
+export interface YoutubeConfig {
+  playlists: string[];
+  breakEveryVideos: number;
+  breakMaxItems: number;
+}
+
 export interface Manifest {
   partner: { name: string; weights: Record<Level, number>; transition: Transition; transitionMs: number; refreshSeconds?: number; shuffle?: boolean };
   items: Item[];
@@ -33,4 +40,5 @@ export interface Manifest {
   version?: string;
   /** Codecs shared by every tvUrl: lets the player append them into one MediaSource buffer. */
   tvCodecs?: string;
+  youtube?: YoutubeConfig;
 }

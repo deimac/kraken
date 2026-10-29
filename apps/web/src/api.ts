@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** The rest of the error body (e.g. which entry of a list was refused). */
+    readonly data?: Record<string, unknown>,
   ) {
     super(code);
   }
@@ -26,10 +28,10 @@ export async function api<T>(
   }
   const res = await fetch(path, init);
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>;
   if (!res.ok) {
     if (res.status === 401) unauthorizedListeners.forEach((fn) => fn());
-    throw new ApiError(res.status, data.error ?? 'internal');
+    throw new ApiError(res.status, data.error ?? 'internal', data);
   }
   return data as T;
 }

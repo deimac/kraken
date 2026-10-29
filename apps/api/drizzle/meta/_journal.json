@@ -155,6 +155,13 @@
       "when": 1792946509794,
       "tag": "0021_instagram_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793237714111,
+      "tag": "0022_youtube_mode",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lt, or } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth/guard';
@@ -6,7 +6,7 @@ import { LOGIN_RATE_LIMIT, LoginBody, TV_COOKIE, checkCredentials, setSessionCoo
 import { createSession, deleteSession, renewSession, sessionIdFor } from '../auth/sessions';
 import { listEligible } from '../campaigns/eligibility';
 import type { Db } from '../db/client';
-import { partners, sessions, users } from '../db/schema';
+import { partnerYoutubePlaylists, partners, sessions, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { ensurePlayerUser } from './account';
 import { TV_CODECS } from '../media/tv-optimize';
@@ -81,6 +81,9 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
         transitionMs: partners.transitionMs,
         refreshSeconds: partners.refreshSeconds,
         shuffle: partners.shuffle,
+        youtubeEnabled: partners.youtubeEnabled,
+        breakEveryVideos: partners.breakEveryVideos,
+        breakMaxItems: partners.breakMaxItems,
       })
       .from(partners)
       .where(eq(partners.id, partnerId));
@@ -108,6 +111,13 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
       req.log.warn({ err, partnerId }, 'tv heartbeat not recorded');
     }
     const items = await listEligible(db, partnerId);
+    const playlists = p!.youtubeEnabled
+      ? await db
+        .select({ id: partnerYoutubePlaylists.playlistId })
+        .from(partnerYoutubePlaylists)
+        .where(eq(partnerYoutubePlaylists.partnerId, partnerId))
+        .orderBy(asc(partnerYoutubePlaylists.position))
+      : [];
     return {
       partner: {
         name: p!.name,
@@ -128,6 +138,10 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
       })),
       // Every tvUrl shares these codecs: the player may append them back to back into one MediaSource buffer.
       tvCodecs: TV_CODECS,
+      // YouTube mode: the TV plays these playlists in the official player and breaks for ads between videos.
+      ...(playlists.length
+        ? { youtube: { playlists: playlists.map((pl) => pl.id), breakEveryVideos: p!.breakEveryVideos, breakMaxItems: p!.breakMaxItems } }
+        : {}),
       generatedAt: new Date().toISOString(),
       version,
     };
