@@ -1,5 +1,6 @@
 import type { PlayResult, Screen } from './player';
 import { MseSession, holeEnd, mseSupported, type Segment } from './mse-sequence';
+import { renderCard } from './cards/render';
 import type { Item, Transition } from './types';
 
 /** Something that went wrong on this TV, sent to the panel for diagnosis. */
@@ -13,6 +14,8 @@ interface Layer {
   el: HTMLDivElement;
   video: HTMLVideoElement;
   img: HTMLImageElement;
+  /** The HTML card (network campaigns), drawn by renderCard. */
+  card: HTMLDivElement;
   /** Set while the layer's video is fed by a MediaSource (TV-optimized ads appended back to back). */
   mse?: MseSession;
 }
@@ -68,9 +71,11 @@ export class DomScreen implements Screen {
     video.setAttribute('playsinline', '');
     const img = document.createElement('img');
     img.alt = '';
-    el.append(video, img);
+    const card = document.createElement('div');
+    card.className = 'card';
+    el.append(video, img, card);
     this.stage.appendChild(el);
-    return { el, video, img };
+    return { el, video, img, card };
   }
 
   setTransition(type: Transition, ms: number): void {
@@ -161,6 +166,7 @@ export class DomScreen implements Screen {
     this.freeIdleDecoder();
     const layer = this.layers[1 - this.active]!;
     layer.img.removeAttribute('src');
+    this.clearCard(layer);
     if (!layer.mse?.usable) {
       this.dropMse(layer);
       layer.mse = new MseSession(layer.video, this.tvCodecs!);
@@ -191,6 +197,8 @@ export class DomScreen implements Screen {
     const layer = this.layers[1 - this.active]!;
     if (!isVideo && layer.mse?.usable) layer.img.removeAttribute('src');
     else this.release(layer);
+    this.clearCard(layer);
+    if (item.media.mediaType === 'card') return this.preloadCard(layer, item);
     if (item.media.mediaType === 'image') {
       const img = layer.img;
       const loaded = new Promise<boolean>((resolve) => {
@@ -239,6 +247,37 @@ export class DomScreen implements Screen {
     return usable;
   }
 
+  /** Loads the card's photo (when it has one) into a throwaway image, then draws the card on the hidden layer. */
+  private async preloadCard(layer: Layer, item: Item): Promise<boolean> {
+    const card = item.media.card;
+    if (!card) return false;
+    layer.img.removeAttribute('src');
+    let imageUrl: string | null = null;
+    if (card.hasImage) {
+      const img = new Image();
+      const loaded = new Promise<boolean>((resolve) => {
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+      });
+      img.src = item.media.url;
+      const ready = img.decode ? img.decode().then(() => true, () => false) : loaded;
+      const ok = await withTimeout(ready, this.loadTimeoutMs, false);
+      img.onload = img.onerror = null;
+      if (!ok) {
+        this.onIssue({ kind: 'image_error', mediaId: item.media.id });
+        return false;
+      }
+      imageUrl = item.media.url;
+    }
+    renderCard(layer.card, card, imageUrl);
+    return true;
+  }
+
+  private clearCard(layer: Layer): void {
+    layer.card.replaceChildren();
+    layer.card.className = 'card';
+  }
+
   async present(item: Item): Promise<PlayResult> {
     const prepared = this.prepared?.segment.mediaId === item.media.id ? this.prepared : null;
     this.prepared = null;
@@ -263,8 +302,10 @@ export class DomScreen implements Screen {
     this.active = nextIndex;
 
     const isVideo = item.media.mediaType === 'video';
+    const isCard = item.media.mediaType === 'card';
     incoming.video.classList.toggle('show', isVideo);
-    incoming.img.classList.toggle('show', !isVideo);
+    incoming.img.classList.toggle('show', !isVideo && !isCard);
+    incoming.card.classList.toggle('show', isCard);
     const segment = isVideo && prepared?.layer === incoming ? prepared.segment : undefined;
     if (segment) incoming.mse?.skipBefore(segment);
     if (isVideo) {
@@ -294,7 +335,7 @@ export class DomScreen implements Screen {
     });
 
     if (!isVideo) {
-      await sleep((item.media.displaySeconds ?? 10) * 1000);
+      await sleep((item.media.displaySeconds ?? (isCard ? 12 : 10)) * 1000);
       return 'completed';
     }
     if (segment) return this.watchSegment(incoming, segment);
@@ -424,5 +465,6 @@ export class DomScreen implements Screen {
     if (layer.mse) this.dropMse(layer);
     else this.releaseVideo(layer.video);
     layer.img.removeAttribute('src');
+    this.clearCard(layer);
   }
 }

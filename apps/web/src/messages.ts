@@ -32,6 +32,9 @@ const MESSAGES: Record<string, string> = {
   youtube_terms_required: 'Para ligar o modo YouTube numa TV, confirme antes o termo em Configurações → Modo YouTube.',
   invalid_playlist: 'Endereço de playlist inválido. Copie o endereço com "list=" da playlist no YouTube (mixes automáticos não servem).',
   duplicate_playlist: 'Essa playlist já está na lista.',
+  invalid_feed_url: 'Endereço do feed inválido. Use um endereço https completo.',
+  feed_key_required: 'Informe a chave do feed.',
+  no_feed: 'Esta campanha ainda não tem feed configurado.',
   storage_full: 'O servidor está sem espaço para novos arquivos. Avise o administrador.',
 };
 

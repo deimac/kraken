@@ -1,0 +1,97 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { NetworkCampaign } from '../src/types';
+import { mockApi } from './mock-api';
+import { adminUser, renderAt } from './render';
+
+const partners = [
+  { id: 'p1', name: 'Ironberg', slug: 'ironberg', status: 'active' },
+  { id: 'p2', name: 'Studio Forma', slug: 'studio-forma', status: 'active' },
+  { id: 'p3', name: 'Antigo', slug: 'antigo', status: 'inactive' },
+];
+
+const campaign: NetworkCampaign = {
+  id: 'n1', name: 'Ofertas da rede', status: 'active', effectiveStatus: 'active', frequencyLevel: 'medium',
+  startsAt: '2026-11-01T03:00:00.000Z', endsAt: '2026-12-01T03:00:00.000Z', partnerIds: ['p1'], feed: null,
+  pieces: [],
+};
+const feed = { url: 'https://feed.example.com/x', keyHint: '…a1b2', autoApprove: true, lastSyncAt: null, lastStatus: null, lastError: null, itemsCount: 0 };
+const piece = (id: string, status: NetworkCampaign['pieces'][number]['status'], blockKey: string, position: number) => ({
+  id, mediaType: 'card' as const, status, displaySeconds: 8, durationMs: null, originalName: `Peça ${id}`, blockKey, position, card: null,
+});
+
+const base = { 'GET /api/auth/me': { user: adminUser }, 'GET /api/admin/partners': { partners } };
+
+describe('admin network', () => {
+  it('shows the empty state and the menu item', async () => {
+    mockApi({ ...base, 'GET /api/admin/network': { campaigns: [] } });
+    renderAt('/admin/rede');
+    expect(await screen.findByText('Nenhuma campanha de rede')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Rede' })).toBeTruthy();
+  });
+
+  it('creates a campaign with the chosen partners', async () => {
+    const calls = mockApi({
+      ...base,
+      'GET /api/admin/network': { campaigns: [] },
+      'POST /api/admin/network': (b: unknown) => ({ campaign: { ...campaign, ...(b as object) } }),
+    });
+    renderAt('/admin/rede');
+    await userEvent.type(await screen.findByLabelText('Nome'), 'Ofertas da rede');
+    await userEvent.type(screen.getByLabelText('Início'), '2026-11-01');
+    await userEvent.type(screen.getByLabelText('Fim'), '2026-11-30');
+    await userEvent.click(await screen.findByLabelText('Ironberg'));
+    await userEvent.click(screen.getByRole('button', { name: 'Criar campanha' }));
+    const body = calls.find((c) => c.method === 'POST')!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ name: 'Ofertas da rede', frequencyLevel: 'medium', partnerIds: ['p1'] });
+    expect(await screen.findByText(/Campanha criada/)).toBeTruthy();
+  });
+
+  it('selects all active partners', async () => {
+    mockApi({ ...base, 'GET /api/admin/network': { campaigns: [] } });
+    renderAt('/admin/rede');
+    await userEvent.click(await screen.findByRole('button', { name: 'Todos' }));
+    expect((screen.getByLabelText('Ironberg') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Studio Forma') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/Antigo/) as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('saves the feed, syncs and shows the result', async () => {
+    const calls = mockApi({
+      ...base,
+      'GET /api/admin/network': { campaigns: [campaign] },
+      'PUT /api/admin/network/n1/feed': { campaign: { ...campaign, feed } },
+      'POST /api/admin/network/n1/feed/sync': {
+        result: { created: 3, updated: 1, removed: 2, failed: 0 },
+        campaign: { ...campaign, feed: { ...feed, lastSyncAt: new Date().toISOString(), lastStatus: 'ok', itemsCount: 4 } },
+      },
+    });
+    renderAt('/admin/rede');
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Ofertas da rede' }));
+    const editor = screen.getByRole('region', { name: 'Campanha Ofertas da rede' });
+    await userEvent.type(within(editor).getByLabelText('Endereço do feed'), 'https://feed.example.com/x');
+    await userEvent.type(within(editor).getByLabelText('Chave'), 'segredo-a1b2');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Salvar feed' }));
+    expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ url: 'https://feed.example.com/x', key: 'segredo-a1b2', autoApprove: true });
+    expect(await within(editor).findByText('Chave salva …a1b2')).toBeTruthy();
+    await userEvent.click(within(editor).getByRole('button', { name: 'Sincronizar agora' }));
+    expect(await within(editor).findByText(/3 criadas, 1 atualizadas, 2 removidas, 0 com falha/)).toBeTruthy();
+  });
+
+  it('approves a pending piece, grouped by block', async () => {
+    const withPieces = { ...campaign, feed, pieces: [piece('a', 'approved', 'k1', 0), piece('b', 'pending_review', 'k2', 0)] };
+    const calls = mockApi({
+      ...base,
+      'GET /api/admin/network': { campaigns: [withPieces] },
+      'POST /api/admin/network/n1/pieces/b/approve': { campaign: { ...withPieces, pieces: [withPieces.pieces[0], { ...withPieces.pieces[1], status: 'approved' }] } },
+    });
+    renderAt('/admin/rede');
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Ofertas da rede' }));
+    const block2 = screen.getByRole('group', { name: 'Bloco 2' });
+    expect(within(block2).getByText('Peça b')).toBeTruthy();
+    await userEvent.click(within(block2).getByRole('button', { name: 'Aprovar Peça b' }));
+    expect(calls.some((c) => c.path === '/api/admin/network/n1/pieces/b/approve')).toBe(true);
+    expect(await screen.findAllByText('Aprovada')).toHaveLength(2);
+  });
+});

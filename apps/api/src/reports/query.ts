@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db/client';
-import { advertisers, campaigns, media, plays, type CampaignKind } from '../db/schema';
+import { advertisers, campaigns, media, plays, type CampaignKind, type MediaType } from '../db/schema';
 
 export type ReportScope =
   | { kind: 'all' }
@@ -14,7 +14,7 @@ export interface ReportRow {
   advertiserName: string | null;
   total: number;
   days: { day: string; count: number }[];
-  pieces: { mediaId: string; label: string; mediaType: 'image' | 'video'; total: number }[];
+  pieces: { mediaId: string; label: string; mediaType: MediaType; total: number }[];
 }
 
 /** One line per subscription, piece and day (the CSV export). */
@@ -23,8 +23,8 @@ export interface ReportLine {
   piece: string; day: string; count: number;
 }
 
-const pieceLabel = (m: { originalName: string | null; mediaType: 'image' | 'video' }) =>
-  m.originalName ?? (m.mediaType === 'video' ? 'Vídeo' : 'Imagem');
+const pieceLabel = (m: { originalName: string | null; mediaType: MediaType }) =>
+  m.originalName ?? (m.mediaType === 'video' ? 'Vídeo' : m.mediaType === 'card' ? 'Cartão' : 'Imagem');
 
 /** Reports use Brasília time (spec D11), which has had no DST since 2019: a fixed -03:00 bounds days exactly. */
 function bounds(from: string, to: string) {
@@ -42,7 +42,8 @@ export async function playsReport(
   const { start, end } = bounds(range.from, range.to);
   const day = sql<string>`to_char(${plays.playedAt} at time zone 'America/Sao_Paulo', 'YYYY-MM-DD')`;
   const filters: SQL[] = [gte(plays.playedAt, start), lt(plays.playedAt, end)];
-  if (scope.kind === 'partner') filters.push(eq(plays.partnerId, scope.partnerId));
+  // Network campaigns are invisible to partners, even though they play on their TVs.
+  if (scope.kind === 'partner') filters.push(eq(plays.partnerId, scope.partnerId), ne(campaigns.kind, 'network'));
   if (scope.kind === 'advertiser') filters.push(eq(campaigns.advertiserId, scope.advertiserId));
 
   const rows = await db

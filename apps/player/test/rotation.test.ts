@@ -153,3 +153,84 @@ describe('the partner\'s own media', () => {
     expect(count(seq, 'house')).toBe(300);
   });
 });
+
+describe('blocks', () => {
+  const seeded = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const piece = (campaign: string, block: string | null, n: number): Item => ({ ...item(campaign, 'medium', `${campaign}${n}`), block });
+  const net = (blocks: string[][]) => blocks.flatMap((b, bi) => b.map((_, n) => piece('N', `blk${bi}`, bi * 10 + n)));
+  const ids = (r: ReturnType<typeof createRotation>, n: number) => Array.from({ length: n }, () => r.next()!.media.id);
+
+  it('plays a whole block in one turn, then the next block on the campaign\'s next turn', () => {
+    const r = createRotation([...net([['a', 'b', 'c'], ['d', 'e']]), item('X', 'medium')], W);
+    const seq: string[] = [];
+    for (let i = 0; i < 14; i++) seq.push(r.next()!.media.id);
+    const nets = seq.filter((m) => m !== 'm-X');
+    expect(nets).toEqual(['m-N0', 'm-N1', 'm-N2', 'm-N10', 'm-N11', 'm-N0', 'm-N1', 'm-N2', 'm-N10', 'm-N11']);
+    // Blocks stay contiguous: the other campaign never lands inside one.
+    expect(seq.join(',')).toMatch(/m-N0,m-N1,m-N2/);
+    expect(seq.join(',')).toMatch(/m-N10,m-N11/);
+  });
+
+  it('counts a block as a single turn for the weighting', () => {
+    const r = createRotation([...net([['a', 'b', 'c', 'd']]), item('X', 'medium')], W);
+    const plays: string[] = [];
+    for (let i = 0; i < 50; i++) plays.push(r.next()!.campaignId);
+    // 10 turns of each campaign: 10 x 4 network pieces + 10 x 1 other.
+    expect(count(plays, 'N') / 4).toBeCloseTo(count(plays, 'X'), 0);
+  });
+
+  it('interleaves campaigns between blocks', () => {
+    const r = createRotation([...net([['a', 'b'], ['c', 'd']]), item('X', 'medium')], W);
+    const seq = Array.from({ length: 12 }, () => r.next()!.campaignId);
+    expect(seq).toEqual(['N', 'N', 'X', 'N', 'N', 'X', 'N', 'N', 'X', 'N', 'N', 'X']);
+  });
+
+  it('keeps pieces without a block as blocks of one, as before', () => {
+    const plain = [item('A', 'low'), item('B', 'low'), { ...item('A', 'low', 'A2') }];
+    const withNull = plain.map((i) => ({ ...i, block: null }));
+    const a = createRotation(plain, W);
+    const b = createRotation(withNull, W);
+    for (let i = 0; i < 12; i++) {
+      expect(b.next()!.media.id).toBe(a.next()!.media.id);
+      expect(b.inBlock()).toBe(false);
+      expect(a.inBlock()).toBe(false);
+    }
+  });
+
+  it('only groups consecutive pieces with the same block', () => {
+    const items = [piece('N', 'b1', 1), piece('N', 'b1', 2), piece('N', 'b2', 3), piece('N', 'b1', 4)];
+    const r = createRotation(items, W);
+    r.next();
+    expect(r.inBlock()).toBe(true);
+    r.next();
+    expect(r.inBlock()).toBe(false);
+    r.next();
+    expect(r.inBlock()).toBe(false);
+  });
+
+  it('reports inBlock only while pieces of the current block are still owed', () => {
+    const r = createRotation(net([['a', 'b', 'c']]), W);
+    expect(r.inBlock()).toBe(false);
+    r.next();
+    expect(r.inBlock()).toBe(true);
+    r.next();
+    expect(r.inBlock()).toBe(true);
+    r.next();
+    expect(r.inBlock()).toBe(false);
+  });
+
+  it('reshuffles blocks but never the pieces inside a block', () => {
+    const blocks = [['a', 'b', 'c'], ['d', 'e'], ['f', 'g', 'h'], ['i']];
+    const r = createRotation(net(blocks), W, { random: seeded(5), pick: seeded(11) });
+    const seq = ids(r, 9 * 12);
+    const orders = new Set<string>();
+    for (let lap = 0; lap < 12; lap++) {
+      const run = seq.slice(lap * 9, lap * 9 + 9);
+      expect([...run].sort()).toEqual(['m-N0', 'm-N1', 'm-N2', 'm-N10', 'm-N11', 'm-N20', 'm-N21', 'm-N22', 'm-N30'].sort());
+      // Each block shows up as a contiguous, in-order run.
+      for (const b of ['m-N0,m-N1,m-N2', 'm-N10,m-N11', 'm-N20,m-N21,m-N22']) expect(run.join(',')).toContain(b);
+      orders.add(run.join(','));
+    }
+    expect(orders.size).toBeGreaterThan(1);
+  });
+});

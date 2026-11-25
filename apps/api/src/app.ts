@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { registerAuth } from './auth/plugin';
 import { adminCampaignRoutes } from './campaigns/admin-routes';
 import { campaignRoutes } from './campaigns/routes';
+import { networkRoutes } from './feeds/admin-routes';
 import { catalogRoutes } from './catalog/routes';
 import type { Db } from './db/client';
 import type { InstagramConfig } from './config';
@@ -84,6 +85,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(campaignRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
     await app.register(adminCampaignRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
     await app.register(houseRoutes, { db: opts.db, storage: opts.storage, uploadLimits: opts.uploadLimits, tvOptimizer });
+    const sync = opts.storage && opts.uploadLimits
+      ? { storage: opts.storage, limits: opts.uploadLimits, fetch: opts.fetch ?? fetch, tvOptimizer }
+      : undefined;
+    await app.register(networkRoutes, { db: opts.db, sync });
     if (opts.storage) await app.register(mediaRoutes, { db: opts.db, storage: opts.storage });
   }
   await registerStatic(app, { webDir: opts.webDir, playerDir: opts.playerDir });

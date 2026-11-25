@@ -42,7 +42,7 @@ const PROGRAM_RETRY_MS = 5 * 60_000;
 /** Identity of what the rotation depends on; polls returning the same content keep the rotation. */
 function signature(m: Manifest): string {
   const w = m.partner.weights;
-  return [w.low, w.medium, w.high, m.partner.shuffle ? 'shuffle' : '', ...m.items.map((i) => `${i.campaignId}:${i.media.id}:${i.frequencyLevel}:${i.order ?? ''}:${i.media.tvUrl ? 'tv' : ''}`)].join('|');
+  return [w.low, w.medium, w.high, m.partner.shuffle ? 'shuffle' : '', ...m.items.map((i) => `${i.campaignId}:${i.media.id}:${i.frequencyLevel}:${i.order ?? ''}:${i.block ?? ''}:${i.media.mediaType === 'card' ? 'card' : ''}:${i.media.tvUrl ? 'tv' : ''}`)].join('|');
 }
 
 /** Plays ads forever, always preloading the next one while the current one is on screen. */
@@ -52,13 +52,16 @@ export async function runPlayer(deps: Deps): Promise<void> {
   let source: Manifest | null = null;
   let sourceSignature = '';
   let rotation: Rotation | null = null;
-  type Pending = { item: Item; ready: Promise<boolean>; retried?: boolean };
+  // closes: no piece of the item's block is left after it (a YouTube break may end right after it).
+  type Pending = { item: Item; ready: Promise<boolean>; closes: boolean; retried?: boolean };
   let pending: Pending | null = null;
   let failures = 0;
   const now = deps.now ?? Date.now;
   // YouTube mode: ads still owed in the current break (0: back to YouTube) and when to retry a YouTube that failed.
   let breakLeft = 0;
   let programRetryAt = 0;
+  // The item last taken off the queue left pieces of its block to play: the break cannot end before them.
+  let midBlock = false;
 
   while (deps.running()) {
     const m = deps.manifest();
@@ -85,9 +88,10 @@ export async function runPlayer(deps: Deps): Promise<void> {
         if (!stillListed) pending = null;
       }
     }
-    if (program && (breakLeft === 0 || m.items.length === 0)) {
+    if (program && ((breakLeft <= 0 && !(pending && midBlock)) || m.items.length === 0)) {
       // The ads' stage stays underneath with nothing decoding: the TV may have a single video decoder.
       pending = null;
+      midBlock = false;
       screen.freezeVideo?.();
       screen.showWaiting(false);
       const ended = await deps.program!.play(program, program.breakEveryVideos);
@@ -104,16 +108,17 @@ export async function runPlayer(deps: Deps): Promise<void> {
     }
     if (!pending) {
       const first = rotation!.next()!;
-      pending = { item: first, ready: screen.preload(first) };
+      pending = { item: first, ready: screen.preload(first), closes: !rotation!.inBlock() };
     }
 
     const current: Pending = pending;
     pending = null;
+    midBlock = !current.closes;
     if (!(await current.ready)) {
       // TVs can take a moment to free the decoder of the video that just ended: try once more before skipping.
       if (current.item.media.mediaType === 'video' && !current.retried) {
         await deps.sleep(1500);
-        pending = { item: current.item, ready: screen.preload(current.item), retried: true };
+        pending = { item: current.item, ready: screen.preload(current.item), closes: current.closes, retried: true };
         continue;
       }
       failures++;
@@ -133,7 +138,9 @@ export async function runPlayer(deps: Deps): Promise<void> {
 
     screen.showWaiting(false);
     const playing = screen.present(current.item);
-    if (program && --breakLeft === 0) {
+    // A block is never cut: the break goes on until its last piece has played.
+    if (program && --breakLeft <= 0 && current.closes) {
+      breakLeft = 0;
       // Last ad of the break: nothing to load after it, YouTube comes next.
       const result = await playing;
       deps.onPlayed?.(current.item, result);
@@ -141,16 +148,17 @@ export async function runPlayer(deps: Deps): Promise<void> {
       continue;
     }
     const next = rotation!.next()!;
+    const nextCloses = !rotation!.inBlock();
     // Fire TV and many TVs decode one video at a time: loading the next video while one plays turns both black.
     // Video after video waits for the first to end (its last frame stays on screen); images load meanwhile.
     const oneDecoder =
       current.item.media.mediaType === 'video' && next.media.mediaType === 'video' && !screen.canChain?.(current.item, next);
     if (oneDecoder) screen.prefetch?.(next);
-    else pending = { item: next, ready: screen.preload(next) };
+    else pending = { item: next, ready: screen.preload(next), closes: nextCloses };
     const result = await playing;
     if (oneDecoder) {
       screen.freezeVideo?.();
-      pending = { item: next, ready: screen.preload(next) };
+      pending = { item: next, ready: screen.preload(next), closes: nextCloses };
     }
     deps.onPlayed?.(current.item, result);
     if (result === 'completed') {

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useParams } from 'react-router';
 import { AuthProvider, RequireRole } from './auth';
 import { Institutional } from './pages/admin/Institutional';
 import { KrakenPlans } from './pages/admin/KrakenPlans';
+import { Network } from './pages/admin/Network';
 import { Partners } from './pages/admin/Partners';
 import { Dashboard } from './pages/Dashboard';
 import { Home, TvNotice } from './pages/Home';
@@ -39,6 +40,7 @@ export function AppRoutes() {
         <Route path="parceiros" element={<Partners />} />
         <Route path="planos-kraken" element={<KrakenPlans />} />
         <Route path="institucionais" element={<Institutional />} />
+        <Route path="rede" element={<Network />} />
         <Route path="relatorios" element={<Reports />} />
       </Route>
       <Route path="/parceiro" element={<RequireRole role="partner_user"><Layout role="partner_user" /></RequireRole>}>

@@ -94,7 +94,7 @@ export function createTvOptimizer(opts: { db: Db; storage: LocalStorage; ffmpeg:
       .select({ id: media.id, storageKey: media.storageKey, partnerId: media.partnerId, oldTvKey: media.tvKey })
       .from(media)
       .where(and(eq(media.id, id), eq(media.mediaType, 'video'), or(isNull(media.tvKey), outdated())));
-    if (!row) return;
+    if (!row?.storageKey) return;
     const video = storage.tmpPath();
     const poster = storage.tmpPath();
     try {

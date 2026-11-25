@@ -80,13 +80,28 @@ export async function receiveUpload(
     throw err;
   }
   if (part.file.truncated) return fail(413, 'file_too_large');
+  return inspectFile(tmpPath, hash.digest('hex'), limits);
+}
 
+/**
+ * Checks a file already written to tmpPath (an upload or a download from a feed): what it is, and whether TVs can play
+ * it. On refusal the file is removed.
+ */
+export async function inspectFile(
+  tmpPath: string,
+  sha256: string,
+  limits: Pick<UploadLimits, 'maxImageBytes' | 'maxVideoBytes'>,
+): Promise<UploadOk | UploadFail> {
+  const fail = async (status: UploadFail['status'], error: string): Promise<UploadFail> => {
+    await rm(tmpPath, { force: true });
+    return { ok: false, status, error };
+  };
   const { size } = await stat(tmpPath);
   const head = Buffer.alloc(16);
   const fh = await open(tmpPath, 'r');
   await fh.read(head, 0, 16, 0);
   await fh.close();
-  const base = { ok: true as const, tmpPath, sizeBytes: size, sha256: hash.digest('hex') };
+  const base = { ok: true as const, tmpPath, sizeBytes: size, sha256 };
 
   const imageMime = detectImageMime(head);
   if (imageMime) {

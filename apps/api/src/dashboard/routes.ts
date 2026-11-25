@@ -89,7 +89,7 @@ export const dashboardRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db 
         .limit(5),
       db.select({ id: users.id }).from(users).where(and(eq(users.partnerId, partnerId), eq(users.role, 'player'))),
       db.select({ seen: partners.tvLastSeenAt }).from(partners).where(eq(partners.id, partnerId)),
-      playStats(eq(plays.partnerId, partnerId), now),
+      playStats(and(eq(plays.partnerId, partnerId), ne(campaigns.kind, 'network')), now),
       // TV browsers (sessions) that looked for ads recently.
       countOf(
         db.select({ n }).from(sessions).innerJoin(users, eq(users.id, sessions.userId))

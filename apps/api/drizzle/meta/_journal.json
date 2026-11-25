@@ -162,6 +162,13 @@
       "when": 1793297498890,
       "tag": "0022_youtube_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795645459633,
+      "tag": "0023_network_feed",
+      "breakpoints": true
     }
   ]
 }

@@ -6,16 +6,18 @@ import { requireRole } from '../auth/guard';
 import type { SessionUser } from '../auth/sessions';
 import { listEligible } from '../campaigns/eligibility';
 import type { Db } from '../db/client';
-import { ROLES, campaigns, media } from '../db/schema';
+import { ROLES, campaigns, media, type CampaignKind } from '../db/schema';
 import { parse } from '../http/validation';
 import type { LocalStorage } from '../storage/local';
 
 const IdParams = z.object({ id: z.uuid() });
 type Variant = 'original' | 'tv' | 'poster';
 
-function canRead(user: SessionUser, m: { partnerId: string | null }, advertiserId: string | null): boolean {
+function canRead(user: SessionUser, m: { partnerId: string | null }, advertiserId: string | null, kind: CampaignKind): boolean {
   if (user.role === 'admin') return true;
   if (user.role === 'advertiser') return advertiserId !== null && advertiserId === user.advertiserId;
+  // TVs may play network media (eligibility checked above); partner users never see it.
+  if (kind === 'network') return user.role === 'player';
   // partner users and players: own partner's media, plus Kraken Ads institutional media
   return m.partnerId === null || m.partnerId === user.partnerId;
 }
@@ -25,7 +27,7 @@ export const mediaRoutes: FastifyPluginAsync<{ db: Db; storage: LocalStorage }> 
     const params = parse(IdParams, req.params, reply);
     if (!params) return reply;
     const [row] = await db
-      .select({ m: media, advertiserId: campaigns.advertiserId })
+      .select({ m: media, advertiserId: campaigns.advertiserId, kind: campaigns.kind })
       .from(media)
       .innerJoin(campaigns, eq(campaigns.id, media.campaignId))
       .where(eq(media.id, params.id));
@@ -34,7 +36,7 @@ export const mediaRoutes: FastifyPluginAsync<{ db: Db; storage: LocalStorage }> 
       const eligible = await listEligible(db, req.user!.partnerId!);
       if (!eligible.some((i) => i.media.id === row.m.id)) return reply.code(404).send({ error: 'not_found' });
     }
-    if (!row || !canRead(req.user!, row.m, row.advertiserId)) return reply.code(404).send({ error: 'not_found' });
+    if (!row || !canRead(req.user!, row.m, row.advertiserId, row.kind)) return reply.code(404).send({ error: 'not_found' });
     const m = row.m;
     const key = variant === 'original' ? m.storageKey : variant === 'tv' ? m.tvKey : m.posterKey;
     if (!key) return reply.code(404).send({ error: 'not_found' });

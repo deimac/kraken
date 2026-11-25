@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DomScreen } from '../src/dom-screen';
-import type { Item } from '../src/types';
+import type { CardData, Item } from '../src/types';
 
 const image = (id: string): Item => ({
   campaignId: id, kind: 'commercial', name: id, frequencyLevel: 'low',
@@ -187,5 +187,138 @@ describe('DomScreen with video', () => {
     expect(target!.getAttribute('src')).toBe('blob:next-video');
     expect(fetch).toHaveBeenCalledWith('/api/media/v2', expect.objectContaining({ credentials: 'same-origin' }));
     vi.unstubAllGlobals();
+  });
+
+  describe('cards', () => {
+    const cardData = (over: Partial<CardData> = {}): CardData => ({
+      template: 'offer', hasImage: false, title: 'Cancun 7 noites', subtitle: 'Tudo incluso', lines: ['Saída de GRU', 'Aéreo + hotel'],
+      price: { label: 'a partir de', value: 'R$ 4.990', installments: 'em 10x sem juros' }, badge: 'Oferta', qrUrl: 'https://example.com/o/1',
+      footer: 'Valores sujeitos a alteração', ...over,
+    });
+    const cardItem = (card: CardData, id = 'c1'): Item => ({
+      campaignId: 'net', kind: 'network', name: 'Rede', frequencyLevel: 'medium', block: 'b1',
+      media: { id, url: `/api/media/${id}`, mediaType: 'card', mime: 'text/html', sha256: 's', sizeBytes: 1, durationMs: null, displaySeconds: 3, card },
+    });
+    const setup = () => {
+      const root = document.body.appendChild(document.createElement('div'));
+      const screen = new DomScreen(root, { loadTimeoutMs: 1000 });
+      screen.setTransition('fade', 0);
+      return { root, screen };
+    };
+    const shown = (root: HTMLElement) => root.querySelector('.layer.on .card') as HTMLElement;
+
+    it('renders an offer card with texts, price and QR, and shows it for displaySeconds', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData());
+      expect(await screen.preload(item)).toBe(true);
+      const playing = screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.classList.contains('show')).toBe(true);
+      expect(card.classList.contains('card-offer')).toBe(true);
+      for (const t of ['Cancun 7 noites', 'Tudo incluso', 'Saída de GRU', 'Aéreo + hotel', 'Oferta', 'a partir de', 'R$ 4.990', 'em 10x sem juros', 'Aponte a câmera', 'Valores sujeitos a alteração']) {
+        expect(card.textContent).toContain(t);
+      }
+      expect(card.querySelector('svg.card-qr-svg path')!.getAttribute('d')).toMatch(/^M/);
+      expect(card.querySelector('.card-photo')).toBeNull();
+      // The video and image of the layer are hidden while the card is on.
+      expect(root.querySelector('.layer.on video.show, .layer.on img.show')).toBeNull();
+      let done = false;
+      void playing.then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(2900);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await playing).toBe('completed');
+    });
+
+    it('uses 12 seconds when the card has no displaySeconds', async () => {
+      const { screen } = setup();
+      const item = cardItem(cardData());
+      item.media.displaySeconds = null;
+      await screen.preload(item);
+      let done = false;
+      void screen.present(item).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(11_900);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(done).toBe(true);
+    });
+
+    it('renders a contact card with the logo, big lines and the WhatsApp QR', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData({ template: 'contact', hasImage: true, badge: null, price: null, title: 'Agência Mar', lines: ['(11) 99999-0000', 'agenciamar.com'], qrUrl: 'https://wa.me/5511999990000' }), 'c2');
+      expect(await screen.preload(item)).toBe(true);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.classList.contains('card-contact')).toBe(true);
+      expect(card.textContent).toContain('Agência Mar');
+      expect(card.textContent).toContain('(11) 99999-0000');
+      expect(card.textContent).toContain('Fale no WhatsApp');
+      expect(card.querySelector('.card-logo')).not.toBeNull();
+      expect((card.querySelector('.card-logo') as HTMLElement).style.backgroundImage).toContain('/api/media/c2');
+      expect(card.querySelector('svg')).not.toBeNull();
+    });
+
+    it('offer with a photo shows it as the background', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData({ hasImage: true }));
+      expect(await screen.preload(item)).toBe(true);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      expect((shown(root).querySelector('.card-photo') as HTMLElement).style.backgroundImage).toContain('/api/media/c1');
+    });
+
+    it('draws no QR, and leaves no empty slots, when the fields are missing', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData({ qrUrl: null, subtitle: null, lines: ['', '  '], price: null, badge: null, footer: null }));
+      expect(await screen.preload(item)).toBe(true);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.querySelector('svg')).toBeNull();
+      expect(card.textContent).not.toContain('Aponte a câmera');
+      for (const sel of ['.card-subtitle', '.card-lines', '.card-price', '.card-badge', '.card-footer', '.card-qr']) {
+        expect(card.querySelector(sel)).toBeNull();
+      }
+      expect(card.querySelector('.card-title')!.textContent).toBe('Cancun 7 noites');
+    });
+
+    it('never turns feed text into HTML', async () => {
+      const { root, screen } = setup();
+      const evil = '<img src=x onerror="alert(1)"><b>oi</b>';
+      const item = cardItem(cardData({ title: evil, subtitle: evil, lines: [evil], badge: evil, footer: evil, price: { label: evil, value: evil, installments: evil } }));
+      await screen.preload(item);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.querySelector('b')).toBeNull();
+      expect(card.querySelector('img')).toBeNull();
+      expect(card.querySelector('.card-title')!.textContent).toBe(evil);
+    });
+
+    it('fails a card whose photo does not load', async () => {
+      Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: () => Promise.reject(new Error('bad')) });
+      const onIssue = vi.fn();
+      const root = document.body.appendChild(document.createElement('div'));
+      const screen = new DomScreen(root, { onIssue });
+      expect(await screen.preload(cardItem(cardData({ hasImage: true })))).toBe(false);
+      expect(onIssue).toHaveBeenCalledWith({ kind: 'image_error', mediaId: 'c1' });
+    });
+
+    it('clears the card when its layer is reused by an image', async () => {
+      const { root, screen } = setup();
+      const c = cardItem(cardData());
+      await screen.preload(c);
+      void screen.present(c);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(3100);
+      await screen.preload(image('x'));
+      void screen.present(image('x'));
+      await vi.advanceTimersByTimeAsync(100);
+      await screen.preload(image('y')); // reuses the card's layer
+      const layers = [...root.querySelectorAll('.layer')];
+      expect(layers.some((l) => l.querySelector('.card')!.childElementCount > 0)).toBe(false);
+    });
   });
 });

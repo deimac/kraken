@@ -80,7 +80,7 @@ export function Reports() {
             <div className="row">
               <div className="row-main">
                 <div>{r.name}</div>
-                <div className="row-sub">{r.kind === 'institutional' ? 'Kraken Ads · institucional' : r.kind === 'house' ? 'Do estabelecimento' : r.advertiserName}</div>
+                <div className="row-sub">{r.kind === 'institutional' ? 'Kraken Ads · institucional' : r.kind === 'network' ? 'Kraken Ads · rede' : r.kind === 'house' ? 'Do estabelecimento' : r.advertiserName}</div>
               </div>
               <strong>{fmt(r.total)}</strong>
               <button
@@ -98,7 +98,7 @@ export function Reports() {
                 {r.pieces.length > 1 &&
                   r.pieces.map((p) => (
                     <li key={p.mediaId} className="row" style={{ padding: '4px 0' }}>
-                      <span className="row-main">{p.mediaType === 'video' ? 'Vídeo' : 'Imagem'}: {p.label}</span>
+                      <span className="row-main">{p.mediaType === 'video' ? 'Vídeo' : p.mediaType === 'card' ? 'Cartão' : 'Imagem'}: {p.label}</span>
                       <span>{fmt(p.total)}</span>
                     </li>
                   ))}

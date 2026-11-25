@@ -5,6 +5,7 @@ import { loadConfig } from './config';
 import { createDb } from './db/client';
 import { loggerOptions } from './logger';
 import { startInstagramUpkeep } from './instagram/upkeep';
+import { startFeedSync } from './feeds/sync';
 import { findFfmpeg } from './media/tv-optimize';
 import { LocalStorage } from './storage/local';
 
@@ -44,11 +45,13 @@ if (config.adminEmail && config.adminPassword) {
 }
 
 let stopInstagramUpkeep: (() => void) | undefined;
+const feedSync = { stop: () => undefined as void };
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.on(signal, async () => {
     app.log.info({ signal }, 'shutting down');
     stopInstagramUpkeep?.();
+    feedSync.stop();
     await app.close();
     await database.close();
     process.exit(0);
@@ -61,3 +64,11 @@ app.log.info({ tvOptimize: Boolean(app.tvOptimizer) }, 'tv optimization');
 void app.tvOptimizer?.backfill().catch((err) => app.log.error({ err }, 'tv optimization backfill'));
 // Keeps the partners' Instagram tokens renewed (instagram/upkeep.ts).
 if (config.instagram) stopInstagramUpkeep = startInstagramUpkeep(app.log, database.db, config.instagram, fetch);
+// Network campaigns pull their pieces from external feeds (feeds/sync.ts).
+feedSync.stop = startFeedSync(app.log, {
+  db: database.db,
+  storage,
+  limits: { maxImageBytes: config.maxImageMb * 1024 * 1024, maxVideoBytes: config.maxVideoMb * 1024 * 1024 },
+  fetch,
+  tvOptimizer: app.tvOptimizer,
+});

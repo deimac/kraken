@@ -57,9 +57,31 @@ export type InstitutionalCampaign = Omit<Campaign, 'pieces'> & { pieces: Piece[]
 export interface ReportCampaign {
   campaignId: string;
   name: string;
-  kind: 'commercial' | 'institutional' | 'house';
+  kind: 'commercial' | 'institutional' | 'house' | 'network';
   advertiserName: string | null;
   total: number;
   days: { day: string; count: number }[];
-  pieces: { mediaId: string; label: string; mediaType: 'image' | 'video'; total: number }[];
+  pieces: { mediaId: string; label: string; mediaType: 'image' | 'video' | 'card'; total: number }[];
 }
+
+/** Network campaigns: content from an external feed, shown only on the TVs of the partners the admin picks. */
+export interface CardData {
+  template: 'offer' | 'contact'; hasImage: boolean; title: string; subtitle: string | null; lines: string[];
+  price: { label: string; value: string; installments: string | null } | null;
+  badge: string | null; qrUrl: string | null; footer: string | null;
+}
+export interface NetworkFeed {
+  url: string;
+  /** Last 4 characters of the key ("…a1b2"); the key itself never comes back. */
+  keyHint: string;
+  autoApprove: boolean; lastSyncAt: string | null; lastStatus: 'ok' | 'error' | null; lastError: string | null; itemsCount: number;
+}
+export interface NetworkPiece {
+  id: string; mediaType: 'image' | 'video' | 'card'; status: PieceStatus; displaySeconds: number | null; durationMs: number | null;
+  originalName: string | null; blockKey: string | null; position: number | null; card: CardData | null;
+}
+export interface NetworkCampaign {
+  id: string; name: string; status: CampaignStatus; effectiveStatus: EffectiveStatus; frequencyLevel: FrequencyLevel;
+  startsAt: string; endsAt: string; partnerIds: string[]; feed: NetworkFeed | null; pieces: NetworkPiece[];
+}
+export interface SyncResult { created: number; updated: number; removed: number; failed: number }

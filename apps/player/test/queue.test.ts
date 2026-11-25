@@ -107,3 +107,13 @@ describe('play queue', () => {
     expect(e.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
+
+describe('playEvent for cards', () => {
+  it('counts a card like any other piece: campaign and media ids', () => {
+    const item = {
+      campaignId: 'net', kind: 'network', name: 'Rede', frequencyLevel: 'low', block: 'b',
+      media: { id: 'card-1', url: '/api/media/card-1', mediaType: 'card', mime: 'text/html', sha256: 's', sizeBytes: 1, durationMs: null, displaySeconds: 12 },
+    } as Item;
+    expect(playEvent(item, new Date('2026-11-25T12:00:00Z'))).toMatchObject({ campaignId: 'net', mediaId: 'card-1', playedAt: '2026-11-25T12:00:00.000Z' });
+  });
+});

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, boolean, check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn,
+  bigint, bigserial, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const timestamps = {
@@ -199,7 +199,9 @@ export const plans = pgTable(
 
 // A commercial campaign is shown to people as a "subscription" (assinatura): advertiser + plan + period, with pieces.
 export const CAMPAIGN_STATUSES = ['active', 'paused', 'cancelled'] as const;
-export const CAMPAIGN_KINDS = ['commercial', 'institutional', 'house'] as const;
+// 'network': Kraken's own network content (e.g. an advertiser's external feed), run by the admin on the partners it chose;
+// partners never see it in their panel.
+export const CAMPAIGN_KINDS = ['commercial', 'institutional', 'house', 'network'] as const;
 export type CampaignKind = (typeof CAMPAIGN_KINDS)[number];
 export const MEDIA_ORDERS = ['sequence', 'random'] as const;
 export type MediaOrder = (typeof MEDIA_ORDERS)[number];
@@ -234,7 +236,7 @@ export const campaigns = pgTable(
     ...timestamps,
   },
   (t) => [
-    check('campaigns_kind_check', sql`${t.kind} in ('commercial', 'institutional', 'house')`),
+    check('campaigns_kind_check', sql`${t.kind} in ('commercial', 'institutional', 'house', 'network')`),
     check('campaigns_media_order_check', sql`${t.mediaOrder} in ('sequence', 'random')`),
     check('campaigns_status_check', sql`${t.status} in ('active', 'paused', 'cancelled')`),
     check('campaigns_payment_check', sql`${t.paymentStatus} in ('pending', 'paid')`),
@@ -243,7 +245,7 @@ export const campaigns = pgTable(
     check(
       'campaigns_scope_check',
       sql`(${t.kind} = 'commercial' and ${t.partnerId} is not null and ${t.advertiserId} is not null and ${t.planId} is not null)
-       or (${t.kind} = 'institutional' and ${t.partnerId} is null and ${t.advertiserId} is null and ${t.planId} is null)
+       or (${t.kind} in ('institutional', 'network') and ${t.partnerId} is null and ${t.advertiserId} is null and ${t.planId} is null)
        or (${t.kind} = 'house' and ${t.partnerId} is not null and ${t.advertiserId} is null and ${t.planId} is null)`,
     ),
     uniqueIndex('campaigns_one_house_per_partner').on(t.partnerId).where(sql`${t.kind} = 'house'`),
@@ -252,14 +254,31 @@ export const campaigns = pgTable(
   ],
 );
 
+export const MEDIA_TYPES = ['image', 'video', 'card'] as const;
+export type MediaType = (typeof MEDIA_TYPES)[number];
+
+/** What the player needs to draw a card (see apps/player/src/cards). */
+export interface CardData {
+  template: 'offer' | 'contact';
+  title: string;
+  subtitle: string | null;
+  lines: string[];
+  price: { label: string; value: string; installments: string | null } | null;
+  badge: string | null;
+  qrUrl: string | null;
+  footer: string | null;
+}
+
 export const media = pgTable(
   'media',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     partnerId: uuid('partner_id').references(() => partners.id, { onDelete: 'restrict' }),
     campaignId: uuid('campaign_id').notNull().references((): AnyPgColumn => campaigns.id, { onDelete: 'restrict' }),
-    storageKey: text('storage_key').notNull().unique(),
-    mediaType: text('media_type', { enum: ['image', 'video'] }).notNull(),
+    // Null only for a card without a picture.
+    storageKey: text('storage_key').unique(),
+    // 'card': an HTML card the player draws from cardData (picture, if any, in storageKey).
+    mediaType: text('media_type', { enum: MEDIA_TYPES }).notNull(),
     mime: text('mime').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     durationMs: integer('duration_ms'),
@@ -275,11 +294,20 @@ export const media = pgTable(
     tvError: text('tv_error'),
     // Order the partner set for its own media ("in sequence"); null = upload order.
     position: integer('position'),
+    cardData: jsonb('card_data').$type<CardData>(),
+    // Pieces synced from an external feed: the feed's id and version, and the block they play in (see feeds/).
+    externalId: text('external_id'),
+    externalUpdatedAt: text('external_updated_at'),
+    // Pieces sharing a block play one after the other in a single turn of the campaign, ordered by position.
+    blockKey: text('block_key'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('media_type_check', sql`${t.mediaType} in ('image', 'video')`),
-    check('media_display_check', sql`(${t.mediaType} = 'image') = (${t.displaySeconds} is not null)`),
+    check('media_type_check', sql`${t.mediaType} in ('image', 'video', 'card')`),
+    check('media_display_check', sql`(${t.mediaType} in ('image', 'card')) = (${t.displaySeconds} is not null)`),
+    check('media_card_check', sql`(${t.mediaType} = 'card') = (${t.cardData} is not null)`),
+    check('media_storage_check', sql`${t.mediaType} = 'card' or ${t.storageKey} is not null`),
+    uniqueIndex('media_campaign_external_uq').on(t.campaignId, t.externalId).where(sql`${t.externalId} is not null`),
     check('media_status_check', sql`${t.status} in ('pending_review', 'approved', 'rejected', 'removed', 'paused')`),
     index('media_campaign_idx').on(t.campaignId),
   ],
@@ -313,12 +341,12 @@ export const plays = pgTable(
     campaignId: uuid('campaign_id').notNull().references(() => campaigns.id, { onDelete: 'restrict' }),
     partnerId: uuid('partner_id').notNull().references(() => partners.id, { onDelete: 'restrict' }),
     mediaId: uuid('media_id').notNull().references(() => media.id, { onDelete: 'restrict' }),
-    mediaType: text('media_type', { enum: ['image', 'video'] }).notNull(),
+    mediaType: text('media_type', { enum: MEDIA_TYPES }).notNull(),
     playedAt: timestamp('played_at', { withTimezone: true }).notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('plays_media_type_check', sql`${t.mediaType} in ('image', 'video')`),
+    check('plays_media_type_check', sql`${t.mediaType} in ('image', 'video', 'card')`),
     index('plays_campaign_played_idx').on(t.campaignId, t.playedAt),
     index('plays_partner_played_idx').on(t.partnerId, t.playedAt),
   ],
@@ -360,4 +388,35 @@ export const partnerYoutubePlaylists = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('partner_youtube_playlists_partner_playlist_uq').on(t.partnerId, t.playlistId)],
+);
+
+/** Partners whose TVs play a network campaign. */
+export const campaignPartners = pgTable(
+  'campaign_partners',
+  {
+    campaignId: uuid('campaign_id').notNull().references(() => campaigns.id, { onDelete: 'cascade' }),
+    partnerId: uuid('partner_id').notNull().references(() => partners.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.partnerId] }), index('campaign_partners_partner_idx').on(t.partnerId)],
+);
+
+export const FEED_STATUSES = ['ok', 'error'] as const;
+
+/** External feed a network campaign pulls its pieces from (feeds/sync.ts). The key is sent as x-feed-key. */
+export const campaignFeeds = pgTable(
+  'campaign_feeds',
+  {
+    campaignId: uuid('campaign_id').primaryKey().references(() => campaigns.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    // Read-only key to a public catalog; never returned by the API (only its last characters).
+    feedKey: text('feed_key').notNull(),
+    autoApprove: boolean('auto_approve').notNull().default(true),
+    lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+    lastStatus: text('last_status', { enum: FEED_STATUSES }),
+    lastError: text('last_error'),
+    // Claimed by a sync run until then, so two runs (e.g. old and new container during a deploy) never overlap.
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [check('campaign_feeds_status_check', sql`${t.lastStatus} is null or ${t.lastStatus} in ('ok', 'error')`)],
 );

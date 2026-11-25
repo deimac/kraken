@@ -1,5 +1,5 @@
 import {
-  IconAd2, IconBuildingCommunity, IconBuildingStore, IconChartBar, IconDeviceTv, IconPhotoVideo, IconShieldCheck,
+  IconAd2, IconBuildingCommunity, IconBuildingStore, IconChartBar, IconDeviceTv, IconPhotoVideo, IconShieldCheck, IconWorld,
   IconSettings, IconHome, IconLogout, IconReceipt, IconReceipt2, IconSearch, IconSpeakerphone, IconTags, IconUsersGroup,
 } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
@@ -15,6 +15,7 @@ const NAV: Record<Exclude<Role, 'player'>, { to: string; label: string; icon: Re
     { to: '/admin/parceiros', label: 'Parceiros', icon: <IconUsersGroup size={18} /> },
     { to: '/admin/planos-kraken', label: 'Planos Kraken', icon: <IconReceipt size={18} /> },
     { to: '/admin/institucionais', label: 'Institucionais', icon: <IconSpeakerphone size={18} /> },
+    { to: '/admin/rede', label: 'Rede', icon: <IconWorld size={18} /> },
     { to: '/admin/relatorios', label: 'Relatórios', icon: <IconChartBar size={18} /> },
   ],
   partner_user: [

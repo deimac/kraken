@@ -128,10 +128,11 @@ export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; v
         refreshSeconds: p!.refreshSeconds,
         shuffle: p!.shuffle,
       },
-      items: items.map(({ media: { tvReady, tvVersion, posterReady, ...m }, ...i }) => ({
+      items: items.map(({ media: { tvReady, tvVersion, posterReady, card, ...m }, ...i }) => ({
         ...i,
         media: {
           ...m,
+          ...(card ? { card } : {}),
           url: `/api/media/${m.id}`,
           ...(tvReady ? { tvUrl: `/api/media/${m.id}/tv?v=${tvVersion}` } : {}),
           ...(posterReady ? { posterUrl: `/api/media/${m.id}/poster` } : {}),

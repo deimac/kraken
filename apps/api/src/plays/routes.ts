@@ -1,9 +1,9 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { requireRole } from '../auth/guard';
 import type { Db } from '../db/client';
-import { campaigns, media, plays } from '../db/schema';
+import { campaignPartners, campaigns, media, plays } from '../db/schema';
 import { parse } from '../http/validation';
 
 const MAX_AGE_MS = 90 * 86_400_000;
@@ -42,6 +42,15 @@ export const playRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =>
       .innerJoin(campaigns, eq(campaigns.id, media.campaignId))
       .where(inArray(media.id, mediaIds));
     const byId = new Map(known.map((m) => [m.id, m]));
+    // Network campaigns count only on the partners they were sent to.
+    const networkCampaigns = [...new Set(known.filter((m) => m.kind === 'network').map((m) => m.campaignId))];
+    const networkIds = new Set(
+      !networkCampaigns.length ? [] : (await db
+        .select({ id: campaignPartners.campaignId })
+        .from(campaignPartners)
+        .where(and(eq(campaignPartners.partnerId, partnerId), inArray(campaignPartners.campaignId, networkCampaigns))))
+        .map((r) => r.id),
+    );
     const now = Date.now();
     const skew = body.sentAt ? now - new Date(body.sentAt).getTime() : 0;
 
@@ -54,7 +63,7 @@ export const playRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) =>
       const ok =
         m !== undefined &&
         m.campaignId === p.campaignId &&
-        (m.owner === partnerId || m.kind === 'institutional') &&
+        (m.owner === partnerId || m.kind === 'institutional' || (m.kind === 'network' && networkIds.has(m.campaignId))) &&
         at >= now - MAX_AGE_MS &&
         at <= now + MAX_CLOCK_AHEAD_MS;
       if (!ok) {

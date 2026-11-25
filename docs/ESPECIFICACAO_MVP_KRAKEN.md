@@ -34,7 +34,7 @@ Investigar isoladamente a compatibilidade do YouTube com o navegador de Fire TV 
 - Playlist institucional ou programação de TV.
 - Agendamento avançado, segmentação complexa ou seleção manual por TV.
 - Painel avançado de telemetria ou gerenciamento de dispositivos.
-- Integração com Xplore OS 360.
+- Integração com Xplore OS 360. Atualização (25/11/2026): saiu do escopo excluído na forma de um recurso genérico, o feed externo de campanha de rede (`docs/superpowers/specs/2026-11-25-feed-externo-anunciante.md`); o Kraken não depende do Xplore.
 - Alternância entre YouTube e anúncios.
 - Aplicativo nativo, salvo se a validação real do player web mostrar que ele não atende ao piloto e houver autorização para rever o escopo.
 

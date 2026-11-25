@@ -1,10 +1,25 @@
 export type Transition = 'fade' | 'slide' | 'cut';
 export type Level = 'low' | 'medium' | 'high';
 
+/** An HTML card the player draws itself (network campaigns). */
+export interface CardData {
+  template: 'offer' | 'contact';
+  /** The photo (offer: background; contact: logo) is at media.url. */
+  hasImage: boolean;
+  title: string;
+  subtitle: string | null;
+  lines: string[];
+  price: { label: string; value: string; installments: string | null } | null;
+  badge: string | null;
+  /** The player draws a QR Code for this address. */
+  qrUrl: string | null;
+  footer: string | null;
+}
+
 export interface MediaRef {
   id: string;
   url: string;
-  mediaType: 'image' | 'video';
+  mediaType: 'image' | 'video' | 'card';
   mime: string;
   sha256: string;
   sizeBytes: number;
@@ -13,15 +28,19 @@ export interface MediaRef {
   /** TV-optimized copy (fragmented MP4 with the manifest's tvCodecs) and first-frame poster, when ready. */
   tvUrl?: string;
   posterUrl?: string;
+  /** Only when mediaType is 'card'. */
+  card?: CardData;
 }
 
 export interface Item {
   campaignId: string;
-  kind: 'commercial' | 'institutional' | 'house';
+  kind: 'commercial' | 'institutional' | 'house' | 'network';
   name: string;
   frequencyLevel: Level;
   /** The partner's own media: play its pieces in this order regardless of the TV setting. */
   order?: 'sequence' | 'random' | null;
+  /** Consecutive pieces of a campaign sharing a block play together, in one turn of the campaign. Absent/null: a block of one. */
+  block?: string | null;
   media: MediaRef;
 }
 

@@ -233,4 +233,16 @@ describe('runPlayer in YouTube mode', () => {
     expect(program.play).not.toHaveBeenCalled();
     expect(screen.present).toHaveBeenCalledTimes(3);
   });
+
+  it('never cuts a block short when the break is over: it plays through to its last piece', async () => {
+    const screen = new FakeScreen();
+    const program = { play: vi.fn(async () => { screen.log.push('youtube'); return 3; }), setMuted: vi.fn() };
+    const piece = (n: number): Item => ({ ...item('N', 'medium'), block: 'b1', media: { ...item('N').media, id: `m-N${n}` } });
+    await runPlayer({ screen, manifest: () => withYoutube([piece(1), piece(2), piece(3)]), sleep: async () => {}, running: until(5), program });
+    const flow = screen.present.mock.calls.map(([i]) => i.media.id);
+    expect(flow).toEqual(['m-N1', 'm-N2', 'm-N3']);
+    // breakMaxItems is 2, but the third piece belongs to the block: YouTube only comes back after it.
+    const log = screen.log.filter((l) => l === 'youtube' || l.startsWith('present'));
+    expect(log).toEqual(['youtube', 'present N', 'present N', 'present N', 'youtube']);
+  });
 });
