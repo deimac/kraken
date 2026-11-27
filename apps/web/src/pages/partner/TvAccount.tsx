@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { api } from '../../api';
 import { errorMessage } from '../../messages';
 import { deviceName, timeAgo } from '../../format';
-import { ConfirmDialog, IconButton, Notice, PageHeader, Panel } from '../../ui';
+import { ConfirmDialog, IconButton, Notice, PageHeader, Pager, Panel } from '../../ui';
 
 interface TvEvent { kind: string; detail?: string | null; at: string; userAgent: string | null; tvId: string | null; tvLabel: string | null }
 
@@ -15,6 +15,7 @@ const ISSUE_LABEL: Record<string, string> = {
   play_rejected: 'A TV recusou reproduzir o vídeo',
   stalled: 'Vídeo travou durante a exibição',
   video_error: 'Erro durante o vídeo',
+  mse_error: 'Vídeo não pôde entrar na sequência (a TV carregou de outro jeito)',
   youtube_error: 'Vídeo do YouTube não pode tocar fora do YouTube (pulado)',
   youtube_stalled: 'YouTube não começou a tocar (pulado)',
   youtube_api: 'Não foi possível carregar o YouTube',
@@ -25,14 +26,20 @@ interface Tv { id: string; label: string | null; youtube: boolean; userAgent: st
 
 const tvName = (tv: { label: string | null; userAgent: string | null }) => tv.label || deviceName(tv.userAgent);
 
+const EVENTS_PAGE = 10;
+
 /** Recent problems reported by the partner's TVs, each with the TV that reported it. */
 function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
   const [events, setEvents] = useState<TvEvent[] | null>(null);
+  const [page, setPage] = useState(1);
   const load = useCallback(() => {
     api<{ events: TvEvent[] }>('/api/partner/tv-events').then((r) => setEvents(r.events)).catch(() => setEvents([]));
+    setPage(1);
   }, []);
   useEffect(load, [load]);
   const byId = new Map(tvs.map((tv) => [tv.id, tv]));
+  const pages = Math.max(1, Math.ceil((events?.length ?? 0) / EVENTS_PAGE));
+  const shownPage = Math.min(page, pages);
   return (
     <Panel
       title="Diagnóstico das TVs"
@@ -45,8 +52,9 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
       ) : events.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>Nenhum problema relatado pelas TVs.</p>
       ) : (
+        <>
         <div className="list">
-          {events.slice(0, 20).map((e, i) => {
+          {events.slice((shownPage - 1) * EVENTS_PAGE, shownPage * EVENTS_PAGE).map((e, i) => {
             const tv = e.tvId ? byId.get(e.tvId) : undefined;
             const name = tv ? tvName(tv) : e.tvLabel || deviceName(e.userAgent);
             return (
@@ -62,6 +70,8 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
             );
           })}
         </div>
+        <Pager page={shownPage} pages={pages} onPage={setPage} label="Páginas do diagnóstico" />
+        </>
       )}
     </Panel>
   );

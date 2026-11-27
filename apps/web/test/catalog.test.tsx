@@ -260,6 +260,25 @@ describe('TV account', () => {
     expect(screen.getByText(/Fire TV/)).toBeTruthy();
   });
 
+  it('pages the TV problems ten at a time', async () => {
+    const events = Array.from({ length: 12 }, (_, i) => ({
+      kind: i === 0 ? 'mse_error' : 'stalled', detail: `evento ${i + 1}`, at: '2026-10-13T12:00:00Z', userAgent: 'Mozilla/5.0 AFTMM Silk/120',
+    }));
+    mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/partner': { partner: { id: 'p1', name: 'Ironberg', slug: 'ironberg', transition: 'fade', transitionMs: 600 } },
+      'GET /api/partner/tv-events': { events },
+    });
+    renderAt('/parceiro/tv');
+    expect(await screen.findByText(/evento 10$/)).toBeTruthy();
+    expect(screen.getByText(/Vídeo não pôde entrar na sequência/)).toBeTruthy();
+    expect(screen.queryByText(/evento 11$/)).toBeNull();
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Mais antigos' }));
+    expect(screen.getByText(/evento 12$/)).toBeTruthy();
+    expect(screen.queryByText(/evento 1$/)).toBeNull();
+  });
+
   it('lists connected TVs, renames one and disconnects only that one', async () => {
     const recent = new Date(Date.now() - 2 * 60_000).toISOString();
     const tvs = [
