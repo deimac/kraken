@@ -24,6 +24,22 @@ const MAX_PREFETCH_BYTES = 80 * 1024 * 1024;
 const MAX_PREFETCHED = 3;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/**
+ * play(), tried again when the browser interrupted it (AbortError: a pause, a reload, or Chrome pausing a page it
+ * thinks is not visible): a passing interruption must not cost the ad its turn. Other refusals fail at once.
+ */
+async function playRetrying(video: HTMLVideoElement, attempts = 3): Promise<void> {
+  for (let i = 1; ; i++) {
+    try {
+      await video.play();
+      return;
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError' || i >= attempts) throw err;
+      await sleep(300);
+    }
+  }
+}
+
 const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, sleep(ms).then(() => fallback)]);
 
 /** Two reusable layers: one on screen, one loading the next ad. */
@@ -320,9 +336,10 @@ export class DomScreen implements Screen {
     if (isVideo) {
       incoming.video.currentTime = segment ? segment.start : 0;
       try {
-        await incoming.video.play();
+        await playRetrying(incoming.video);
       } catch (err) {
-        this.onIssue({ kind: 'play_rejected', mediaId: item.media.id, detail: (err as Error)?.name ?? String(err) });
+        const e = err as Error;
+        this.onIssue({ kind: 'play_rejected', mediaId: item.media.id, detail: (e?.name ? `${e.name}: ${e.message}` : String(err)).slice(0, 300) });
         this.active = previous; // the current ad stays on screen
         unlock();
         return 'failed';

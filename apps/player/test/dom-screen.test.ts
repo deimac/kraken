@@ -112,6 +112,29 @@ describe('DomScreen with video', () => {
     expect(layers[0]!.querySelector('img')!.getAttribute('src')).toBe('/api/media/a');
   });
 
+  it('tries play() again when the browser interrupted it, and reports the full message when it keeps failing', async () => {
+    const abort = () => Promise.reject(new DOMException('The play() request was interrupted by a call to pause().', 'AbortError'));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementationOnce(abort).mockResolvedValue(undefined);
+    const issues: { kind: string; detail?: string }[] = [];
+    const root = document.body.appendChild(document.createElement('div'));
+    const screen = new DomScreen(root, { onIssue: (i) => issues.push(i) });
+    screen.setTransition('fade', 0);
+    const first = screen.present(video('v'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(issues).toEqual([]);
+    root.querySelectorAll('video').forEach((v) => v.dispatchEvent(new Event('ended')));
+    expect(await first).toBe('completed');
+
+    play.mockImplementation(abort);
+    const second = screen.present(video('w'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await second).toBe('failed');
+    expect(issues).toEqual([
+      { kind: 'play_rejected', mediaId: 'w', detail: 'AbortError: The play() request was interrupted by a call to pause().' },
+    ]);
+  });
+
   it('accepts canplay and a ready-enough video at timeout', async () => {
     const root = document.body.appendChild(document.createElement('div'));
     const screen = new DomScreen(root, { loadTimeoutMs: 1000 });
