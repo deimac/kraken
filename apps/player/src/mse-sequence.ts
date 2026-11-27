@@ -74,6 +74,27 @@ interface Job {
 }
 
 /**
+ * Resolves when the append under way ends: true when it went in, false on a decode error. Both listeners leave with
+ * the first event — a buffer lives for hours and takes a piece every couple of seconds.
+ */
+function appended(sb: SourceBuffer): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (ok: boolean) => {
+      sb.removeEventListener('updateend', onEnd);
+      sb.removeEventListener('error', onError);
+      resolve(ok);
+    };
+    let failed = false;
+    const onError = () => {
+      failed = true; // an error is followed by updateend
+    };
+    const onEnd = () => finish(!failed);
+    sb.addEventListener('updateend', onEnd);
+    sb.addEventListener('error', onError);
+  });
+}
+
+/**
  * One <video> fed by a MediaSource: ads are appended back to back ("sequence" mode), so a TV with a single video
  * decoder plays them one after another without reloading — no black frame between them. Requires every ad to
  * share codec, resolution and frame rate (the server's TV-optimized copies do).
@@ -118,7 +139,13 @@ export class MseSession {
       }
     });
     video.src = this.url;
+    // The video's own progress drives the feeding: timers alone starve it where the browser slows them down (a tab in
+    // the background gets one timer run per minute, less than the seconds buffered ahead).
+    video.addEventListener('timeupdate', this.onProgress);
+    video.addEventListener('waiting', this.onProgress);
   }
+
+  private readonly onProgress = () => this.pump();
 
   /** True while more ads can be appended. */
   get usable(): boolean {
@@ -148,7 +175,7 @@ export class MseSession {
 
   /** Appends what fits ahead of the playhead, in order, and comes back later for the rest. */
   private pump(): void {
-    if (this.pumping || this.broken) return;
+    if (this.pumping || this.broken || this.queue.length === 0) return;
     this.pumping = true;
     clearTimeout(this.timer);
     const run = async () => {
@@ -187,8 +214,7 @@ export class MseSession {
       // other pieces follow its first one by themselves.
       if (first) sb.timestampOffset = this.timelineEnd;
       sb.appendBuffer(job.pieces[job.next]!); // throws at once when there is no room; its events only come later
-      const done = Promise.race([once(sb, 'updateend').then(() => true), once(sb, 'error').then(() => false)]);
-      if (!(await done)) throw new Error(`decode error code=${this.video.error?.code ?? '?'}`);
+      if (!(await appended(sb))) throw new Error(`decode error code=${this.video.error?.code ?? '?'}`);
     } catch (err) {
       const e = err as Error;
       const reason = `${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message ?? String(err)}`;
@@ -291,6 +317,8 @@ export class MseSession {
   }
 
   destroy(): void {
+    this.video.removeEventListener('timeupdate', this.onProgress);
+    this.video.removeEventListener('waiting', this.onProgress);
     URL.revokeObjectURL(this.url);
     this.fail(this.lastError || 'destroyed');
   }

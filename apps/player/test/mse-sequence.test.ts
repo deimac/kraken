@@ -276,6 +276,34 @@ describe('DomScreen with TV-optimized videos', () => {
     expect(issues[0]).toMatchObject({ kind: 'mse_error', detail: 'download 404' });
   });
 
+  it('an ad waiting its turn while the page is hidden is not reported as refused', async () => {
+    const issues: { kind: string; detail?: string }[] = [];
+    const root = document.body.appendChild(document.createElement('div'));
+    const screen = new DomScreen(root, { loadTimeoutMs: 50, onIssue: (i) => issues.push(i) });
+    screen.setTvCodecs(CODECS);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    for (const v of root.querySelectorAll('video')) {
+      Object.defineProperty(v, 'paused', { get: () => false });
+      Object.defineProperty(v, 'readyState', { value: 4 });
+    }
+    expect(await screen.preload(tvVideo('a'))).toBe(true);
+    void screen.present(tvVideo('a'));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(await screen.preload(tvVideo('b'))).toBe(true);
+    // A third ad waits for the playhead (30 s buffered ahead), which a hidden page keeps still.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    vi.useFakeTimers();
+    let settled = false;
+    void screen.preload(tvVideo('c')).then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(settled).toBe(false);
+    expect(issues).toEqual([]);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(issues).toMatchObject([{ kind: 'mse_error', detail: 'append refused: timeout' }]); // visible and still waiting
+    vi.useRealTimers();
+  });
+
   it('jumps the small hole between two ads instead of stalling in it', async () => {
     FakeSourceBuffer.lead = 0.066;
     const root = document.body.appendChild(document.createElement('div'));

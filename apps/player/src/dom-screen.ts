@@ -48,6 +48,26 @@ async function playRetrying(video: HTMLVideoElement, attempts = 3): Promise<void
 
 const pageHidden = () => document.visibilityState === 'hidden';
 
+/**
+ * As withTimeout, but the clock only runs while the page is visible: a hidden page has its videos paused and its
+ * timers slowed down by the browser, and what waits on playback there is not late.
+ */
+function withVisibleTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    let left = ms;
+    const step = Math.min(1000, ms);
+    const tick = setInterval(() => {
+      if (!pageHidden()) left -= step;
+      if (left <= 0) finish(fallback);
+    }, step);
+    const finish = (value: T) => {
+      clearInterval(tick);
+      resolve(value);
+    };
+    p.then(finish, () => finish(fallback));
+  });
+}
+
 const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, sleep(ms).then(() => fallback)]);
 
 /** Two reusable layers: one on screen, one loading the next ad. */
@@ -156,7 +176,7 @@ export class DomScreen implements Screen {
       bytes = await this.downloadTv(item);
       // On a video that is playing, the ad only goes in when the playhead nears the end of what is buffered.
       const wait = this.loadTimeoutMs + layer.mse!.remainingMs() + 5000;
-      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes, (item.media.durationMs ?? 0) / 1000), wait, null);
+      const segment = await withVisibleTimeout(layer.mse!.append(item.media.id, bytes, (item.media.durationMs ?? 0) / 1000), wait, null);
       if (!segment) throw new Error(`append refused: ${layer.mse?.lastError || 'timeout'}`.slice(0, 300));
       return segment;
     } catch (err) {
@@ -431,30 +451,32 @@ export class DomScreen implements Screen {
     layer.watching = true;
     return new Promise((resolve) => {
       let lastTime = video.currentTime;
-      let still = 0;
+      let lastMoved = Date.now();
       let trimmed = false;
-      const tick = setInterval(() => {
+      // Runs on a timer and on the video's own progress: a browser that slows timers down (a tab in the background)
+      // must still see the ad end.
+      const check = () => {
         // While pieces of the ad are still to come its end is only an estimate: it ends once all of it is in.
         if (!segment.open && video.currentTime >= segment.end - 0.12) return finish(segment.cut ? 'failed' : 'completed');
-        // A hidden page (covered or minimized window) has its video paused by the browser: that is not a stall.
-        if (pageHidden()) {
-          still = 0;
-          return;
+        const now = Date.now();
+        // A hidden page (covered or minimized window) may have its video paused by the browser: that is not a stall.
+        if (pageHidden() || video.currentTime !== lastTime) {
+          lastTime = video.currentTime;
+          lastMoved = now;
         }
         if (!trimmed && video.currentTime >= segment.start + 1) {
           // Well into this ad: the ads before it are no longer needed. TVs have little memory for video.
           trimmed = true;
           layer.mse?.trimBefore(segment.start, 0.1);
         }
-        still = video.currentTime === lastTime ? still + 100 : 0;
-        lastTime = video.currentTime;
+        const still = now - lastMoved;
         if (still >= 200) {
           // Stuck in a hole between ads (or inside one): jump to where the data resumes, as Shaka's gap jumping does.
           const t = video.currentTime;
           const resume = t < segment.start && segment.start - t <= 1 ? segment.start : holeEnd(video);
           if (resume !== null && resume > t) {
             video.currentTime = resume + 0.001;
-            still = 0;
+            lastMoved = now;
             return;
           }
         }
@@ -462,13 +484,16 @@ export class DomScreen implements Screen {
           report({ kind: 'stalled', mediaId: segment.mediaId, detail: `mse at ${Math.round(video.currentTime)}s readyState=${video.readyState}` });
           finish('failed');
         }
-      }, 100);
+      };
+      const tick = setInterval(check, 100);
+      video.addEventListener('timeupdate', check);
       const onError = () => {
         report({ kind: 'video_error', mediaId: segment.mediaId, detail: `mse code=${video.error?.code ?? '?'}` });
         finish('failed');
       };
       const finish = (result: PlayResult) => {
         clearInterval(tick);
+        video.removeEventListener('timeupdate', check);
         video.removeEventListener('error', onError);
         segment.played = true;
         layer.watching = false;
