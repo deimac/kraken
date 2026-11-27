@@ -247,4 +247,18 @@ describe('DomScreen keeps a single video decoder busy at most', () => {
     expect(onScreen.getAttribute('src')).toBe('blob:ms');
     expect(screen.canChain(tvVideo('a'), tvVideo('c'))).toBe(false);
   });
+
+  it('after a failed append, the next video still loads once the ad on screen has ended (no stuck waiting screen)', async () => {
+    const { screen, videos, loaded } = setup();
+    expect(await screen.preload(tvVideo('a'))).toBe(true);
+    const a = screen.present(tvVideo('a'));
+    await new Promise((r) => setTimeout(r, 700));
+    FakeMediaSource.last.sb.fail = true;
+    expect(await screen.preload(tvVideo('b'))).toBe(false);
+    // The ad ends; a MediaSource video at the end of its data is not paused, it waits for more.
+    videos.forEach((v) => (v.currentTime = 15));
+    expect(await a).toBe('completed');
+    expect(await screen.preload(tvVideo('b'))).toBe(true);
+    expect(loaded()).toBe(1);
+  });
 });

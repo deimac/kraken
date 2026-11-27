@@ -139,16 +139,25 @@ export class DomScreen implements Screen {
     this.releaseVideo(layer.video);
   }
 
-  /** The video on screen is busy decoding (TVs have a single decoder): nothing else may load meanwhile. */
-  private videoPlayingOnScreen(): boolean {
-    const v = this.layers[this.active]!.video;
-    return !!v.getAttribute('src') && !v.paused;
+  /**
+   * Nothing left to play on the layer's video: paused, or a MediaSource that takes no more ads and whose ads all ended
+   * (at the end of its data a MediaSource video is not paused, it waits for more that will never come).
+   */
+  private videoIdle(layer: Layer): boolean {
+    const mse = layer.mse;
+    return layer.video.paused || (!!mse && !mse.usable && mse.segments.every((s) => s.played));
   }
 
-  /** A paused video under an image on screen still holds the decoder: free it before loading another video. */
+  /** The video on screen is busy decoding (TVs have a single decoder): nothing else may load meanwhile. */
+  private videoPlayingOnScreen(): boolean {
+    const layer = this.layers[this.active]!;
+    return !!layer.video.getAttribute('src') && !this.videoIdle(layer);
+  }
+
+  /** An idle video on screen (paused under an image, or a finished MediaSource) still holds the decoder: free it. */
   private freeIdleDecoder(): void {
     const layer = this.layers[this.active]!;
-    if (!layer.video.getAttribute('src') || !layer.video.paused) return;
+    if (!layer.video.getAttribute('src') || !this.videoIdle(layer)) return;
     if (layer.mse) this.dropMse(layer);
     else this.releaseVideo(layer.video);
   }
