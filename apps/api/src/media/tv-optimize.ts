@@ -29,6 +29,8 @@ export function tvVideoArgs(input: string, output: string, hasAudio: boolean): s
     // Two threads: the VPS also serves the panel and the TVs while this runs.
     '-threads', '2',
     '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.0', '-preset', 'veryfast', '-crf', '21',
+    // Capped at 4 Mbit/s: ads look the same on a TV, while smaller files download faster and fit TVs' little memory.
+    '-maxrate', '4M', '-bufsize', '8M',
     '-bf', '0', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-x264-params', 'open-gop=0',
     '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2',
     '-shortest',
@@ -79,8 +81,9 @@ export interface TvOptimizer {
 /**
  * Encoding profile, part of each copy's file name. Bump it when tvVideoArgs changes in a way TVs depend on: copies of
  * an older profile are redone on startup. tv2: no B-frames (their delayed first frame left holes between ads).
+ * tv3: bitrate capped at 4 Mbit/s (lighter downloads and TV memory).
  */
-const TV_PROFILE = 'tv2';
+const TV_PROFILE = 'tv3';
 const outdated = () => notLike(media.tvKey, `%.${TV_PROFILE}.%`);
 
 /** One video at a time, in the background: the VPS also serves the panel and the TVs. */

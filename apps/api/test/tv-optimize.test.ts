@@ -17,6 +17,7 @@ describe('TV video arguments', () => {
     expect(silent).toContain('-map 1:a:0');
     expect(silent).toContain('+frag_keyframe+empty_moov+default_base_moof');
     expect(silent).toContain('-profile:v high -level:v 4.0');
+    expect(silent).toContain('-maxrate 4M -bufsize 8M'); // light enough for TVs' downloads and memory
     expect(silent).toContain('-bf 0'); // video starting with the audio: no hole between ads appended back to back
     const withSound = tvVideoArgs('in.mp4', 'out.mp4', true).join(' ');
     expect(withSound).not.toContain('anullsrc');
@@ -77,16 +78,16 @@ describe.skipIf(!ffmpeg)('TV optimization with ffmpeg', () => {
     expect(manifest.items[0].media.posterUrl).toBe(`/api/media/${id}/poster`);
     expect(manifest.tvCodecs).toBe('avc1.640028, mp4a.40.2');
 
-    // A copy made by an older encoding profile (B-frames stalled TVs between ads) is redone on startup.
+    // A copy made by an older encoding profile (tv2: no bitrate cap) is redone on startup.
     const current = (await t.db.select({ tvKey: media.tvKey }).from(media).where(eq(media.id, id)))[0]!.tvKey;
-    expect(current).toMatch(/\.tv2\.\w+\.mp4$/);
-    const old = current!.replace('.tv2.', '.tv.');
+    expect(current).toMatch(/\.tv3\.\w+\.mp4$/);
+    const old = current!.replace('.tv3.', '.tv2.');
     await (await import('node:fs/promises')).copyFile(t.storage.pathOf(current!), t.storage.pathOf(old));
     await t.db.update(media).set({ tvKey: old }).where(eq(media.id, id));
     await t.app.tvOptimizer!.backfill();
     await t.app.tvOptimizer!.idle();
     const redone = (await t.db.select({ tvKey: media.tvKey }).from(media).where(eq(media.id, id)))[0]!.tvKey;
-    expect(redone).toMatch(/\.tv2\.\w+\.mp4$/);
+    expect(redone).toMatch(/\.tv3\.\w+\.mp4$/);
     expect(redone).not.toBe(old);
   }, 120_000);
 });
