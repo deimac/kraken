@@ -9,6 +9,7 @@ import { isTvSession } from './session';
 import './style.css';
 import type { Manifest } from './types';
 import { watchVersion } from './version';
+import { createWatchdog } from './watchdog';
 import { keepScreenOn } from './wake-lock';
 import { createYoutubeProgram } from './youtube';
 
@@ -38,7 +39,6 @@ async function start() {
       issues = issues.slice(-50);
     },
   });
-  screen.showWaiting(true);
   const seenVersion = watchVersion(() => location.reload());
   const fetchManifest = async () => {
     const m = await api<Manifest>('/api/player/manifest');
@@ -70,6 +70,21 @@ async function start() {
   window.addEventListener('online', flush);
   flush(); // plays left over from before a restart
 
+  const watchdog = createWatchdog({
+    now: Date.now,
+    hasAds: () => (manifest.current()?.items.length ?? 0) > 0,
+    programOn: () => (manifest.current()?.youtube?.playlists.length ?? 0) > 0,
+    reachable: () => fetch('/api/player/manifest', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.ok, () => false),
+    reload: () => location.reload(),
+  });
+  setInterval(() => void watchdog.check(), 30_000);
+  const showWaiting = screen.showWaiting.bind(screen);
+  screen.showWaiting = (on) => {
+    watchdog.waiting(on);
+    showWaiting(on);
+  };
+  screen.showWaiting(true);
+
   await manifest.start();
   await runPlayer({
     screen,
@@ -80,6 +95,7 @@ async function start() {
     // Only ads shown to the end count as insertions (spec §9).
     onPlayed: (item, result) => {
       if (result !== 'completed') return;
+      watchdog.played();
       plays.add(playEvent(item));
       if (plays.size() >= 50) flush();
     },

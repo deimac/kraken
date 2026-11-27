@@ -98,6 +98,21 @@ describe('DomScreen with video', () => {
     expect(shown.getAttribute('src')).toBe('/api/media/next'); // reused only after the transition
   });
 
+  it('plays the ad on screen again when the page comes back from hidden', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const root = document.body.appendChild(document.createElement('div'));
+    const screen = new DomScreen(root);
+    screen.setTransition('fade', 0);
+    void screen.present(video('v'));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(play).toHaveBeenCalledTimes(1);
+    root.querySelectorAll('video').forEach((v) => v.setAttribute('src', '/api/media/v'));
+    // jsdom videos are always paused and never ended: as a video the browser paused while the window was covered.
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps the current ad on screen when a video refuses to play', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.reject(new Error('NotAllowedError')));
     const root = document.body.appendChild(document.createElement('div'));

@@ -63,16 +63,26 @@ export class MseSession {
       if (!(await this.opened) || !this.sourceBuffer) return null;
       const sb = this.sourceBuffer;
       const start = this.segments.at(-1)?.end ?? 0;
-      try {
+      const appendOnce = async () => {
         if (sb.updating) await once(sb, 'updateend');
         // In sequence mode this sets where the next coded frame group starts: right after the previous ad.
         sb.timestampOffset = start;
         const done = Promise.race([once(sb, 'updateend').then(() => true), once(sb, 'error').then(() => false)]);
         sb.appendBuffer(bytes);
         if (!(await done)) throw new Error('append failed');
-      } catch {
-        this.broken = true;
-        return null;
+      };
+      try {
+        await appendOnce();
+      } catch (err) {
+        // The TV's video memory is full: drop the ads already played and try once more before giving up.
+        const freed = (err as Error)?.name === 'QuotaExceededError' && (await this.dropPlayed(sb));
+        try {
+          if (!freed) throw err;
+          await appendOnce();
+        } catch {
+          this.broken = true;
+          return null;
+        }
       }
       const [dataStart, end] = lastRange(sb, start);
       if (end <= start) {
@@ -87,6 +97,26 @@ export class MseSession {
     const result = this.chain.then(run, run);
     this.chain = result;
     return result;
+  }
+
+  /**
+   * Removes everything before the ad under the playhead (an ad's start is a keyframe, so nothing it needs goes).
+   * False when there is nothing to remove.
+   */
+  private async dropPlayed(sb: SourceBuffer): Promise<boolean> {
+    const t = this.video.currentTime;
+    const current = this.segments.find((s) => t >= s.start - 0.5 && t < s.end);
+    const until = current ? current.start : 0;
+    if (until <= 0.1) return false;
+    try {
+      if (sb.updating) await once(sb, 'updateend');
+      const done = once(sb, 'updateend');
+      sb.remove(0, until);
+      await done;
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Playing `segment` now: anything appended before it is skipped (e.g. ads dropped by a manifest change). */
@@ -104,10 +134,13 @@ export class MseSession {
     this.broken = true;
   }
 
-  /** Drops what is well behind the playhead, to spare the TV's memory. */
-  trimBefore(time: number): void {
+  /**
+   * Drops what lies before `time` (minus `keep` seconds), to spare the TV's memory. A removal also takes the frames
+   * after it up to the next keyframe: `time` must be a keyframe (an ad's start) or well behind the playhead.
+   */
+  trimBefore(time: number, keep = 10): void {
     const sb = this.sourceBuffer;
-    const until = time - 10;
+    const until = time - keep;
     if (!sb || until <= 0) return;
     this.chain = this.chain.then(async () => {
       if (sb.updating) await once(sb, 'updateend');

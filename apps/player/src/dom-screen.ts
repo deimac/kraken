@@ -22,6 +22,10 @@ interface Layer {
 
 const MAX_PREFETCH_BYTES = 80 * 1024 * 1024;
 const MAX_PREFETCHED = 3;
+/** TV copies: attempts per download, and the slowest connection a download is given time for (~1.6 Mbit/s). */
+const DOWNLOAD_ATTEMPTS = 3;
+const SLOW_BYTES_PER_SECOND = 200 * 1024;
+const MAX_DOWNLOAD_MS = 5 * 60_000;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /**
@@ -52,20 +56,24 @@ export class DomScreen implements Screen {
   private freeAt: Promise<void> = Promise.resolve();
   private readonly loadTimeoutMs: number;
   private readonly stallTimeoutMs: number;
+  private readonly retryDelayMs: number;
   private readonly onIssue: (issue: ScreenIssue) => void;
   /** mediaId → object URL of a video downloaded ahead (at most a couple, to spare the TV's memory). */
   private readonly prefetched = new Map<string, Promise<string | null>>();
   private tvCodecs: string | undefined;
+  /** The last TV copy downloaded (one, to spare the TV's memory). */
+  private lastDownload: { mediaId: string; bytes: ArrayBuffer } | null = null;
   /** Where the last preloaded MediaSource ad sits; chained = appended to the video on screen (same layer). */
   private prepared: { layer: Layer; segment: Segment; chained: boolean } | null = null;
 
   constructor(
     root: HTMLElement,
-    opts: { loadTimeoutMs?: number; stallTimeoutMs?: number; onIssue?: (issue: ScreenIssue) => void } = {},
+    opts: { loadTimeoutMs?: number; stallTimeoutMs?: number; retryDelayMs?: number; onIssue?: (issue: ScreenIssue) => void } = {},
   ) {
     this.onIssue = opts.onIssue ?? (() => undefined);
     this.loadTimeoutMs = opts.loadTimeoutMs ?? 30_000;
     this.stallTimeoutMs = opts.stallTimeoutMs ?? 15_000;
+    this.retryDelayMs = opts.retryDelayMs ?? 2000;
     this.stage = document.createElement('div');
     this.stage.className = 'stage fade';
     root.appendChild(this.stage);
@@ -75,6 +83,17 @@ export class DomScreen implements Screen {
     this.waiting.innerHTML =
       '<img class="brand-mark" src="/player/kraken-symbol.png" alt="" /><h1>Kraken Ads</h1><p>Aguardando campanhas…</p>';
     root.appendChild(this.waiting);
+    // Browsers pause videos of a page they think is hidden (Chrome on Windows when the window is covered or
+    // minimized): pick the ad up again as soon as the page is visible.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.resumeOnScreen();
+    });
+  }
+
+  /** Plays the video on screen again when something paused it before its end. */
+  private resumeOnScreen(): void {
+    const v = this.layers[this.active]!.video;
+    if (v.getAttribute('src') && v.classList.contains('show') && v.paused && !v.ended) void v.play()?.catch(() => undefined);
   }
 
   private makeLayer(): Layer {
@@ -124,29 +143,57 @@ export class DomScreen implements Screen {
   }
 
   /**
-   * Downloads the TV copy and appends it to the layer's MediaSource, all within the load timeout. On failure the
+   * Downloads the TV copy (tried again on network errors) and appends it to the layer's MediaSource. On failure the
    * buffer stops being used; if it is on screen it is left alone until its ad ends.
    */
   private async appendTo(layer: Layer, item: Item, onScreen: boolean): Promise<Segment | null> {
-    const abort = new AbortController();
-    const work = (async () => {
-      const res = await fetch(item.media.tvUrl!, { credentials: 'same-origin', signal: abort.signal });
-      if (!res.ok) throw new Error(`download ${res.status}`);
-      const segment = await layer.mse!.append(item.media.id, await res.arrayBuffer());
+    try {
+      const bytes = await this.downloadTv(item);
+      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs, null);
       if (!segment) throw new Error('append refused');
       return segment;
-    })();
-    try {
-      const segment = await withTimeout(work, this.loadTimeoutMs * 2, null);
-      if (!segment) throw new Error('timeout');
-      return segment;
     } catch (err) {
-      abort.abort();
       this.onIssue({ kind: 'mse_error', mediaId: item.media.id, detail: (err as Error).message });
       if (onScreen) layer.mse?.disable();
       else this.dropMse(layer);
       return null;
     }
+  }
+
+  /**
+   * The TV copy's bytes. Each attempt gets time for its size at a slow connection (never less than the load timeout);
+   * a dropped connection or a server error is tried again after a pause, a missing file (404) is not.
+   */
+  private async downloadTv(item: Item): Promise<ArrayBuffer> {
+    // An append the TV refused is retried on a fresh buffer right after: reuse the bytes instead of downloading again.
+    const kept = this.lastDownload;
+    if (kept?.mediaId === item.media.id) return kept.bytes;
+    const limit = Math.min(MAX_DOWNLOAD_MS, Math.max(this.loadTimeoutMs * 2, (item.media.sizeBytes / SLOW_BYTES_PER_SECOND) * 1000));
+    let last: Error = new Error('download');
+    for (let attempt = 0; attempt < DOWNLOAD_ATTEMPTS; attempt++) {
+      if (attempt > 0) await sleep(this.retryDelayMs * attempt);
+      const abort = new AbortController();
+      const work = (async () => {
+        const res = await fetch(item.media.tvUrl!, { credentials: 'same-origin', signal: abort.signal });
+        if (!res.ok) throw Object.assign(new Error(`download ${res.status}`), { final: res.status === 404 || res.status === 403 });
+        return res.arrayBuffer();
+      })();
+      try {
+        const bytes = await withTimeout(work, limit, null);
+        if (bytes) {
+          // appendBuffer copies the bytes, so the same buffer can be appended again.
+          this.lastDownload = { mediaId: item.media.id, bytes };
+          return bytes;
+        }
+        last = new Error('timeout');
+      } catch (err) {
+        last = err as Error;
+        if ((err as { final?: boolean }).final) break;
+      } finally {
+        abort.abort();
+      }
+    }
+    throw last;
   }
 
   private dropMse(layer: Layer): void {
@@ -174,6 +221,7 @@ export class DomScreen implements Screen {
   private freeIdleDecoder(): void {
     const layer = this.layers[this.active]!;
     if (!layer.video.getAttribute('src') || !this.videoIdle(layer)) return;
+    this.holdLastFrame(layer);
     if (layer.mse) this.dropMse(layer);
     else this.releaseVideo(layer.video);
   }
@@ -375,8 +423,14 @@ export class DomScreen implements Screen {
     return new Promise((resolve) => {
       let lastTime = video.currentTime;
       let still = 0;
+      let trimmed = false;
       const tick = setInterval(() => {
         if (video.currentTime >= segment.end - 0.12) return finish('completed');
+        if (!trimmed && video.currentTime >= segment.start + 1) {
+          // Well into this ad: the ads before it are no longer needed. TVs have little memory for video.
+          trimmed = true;
+          layer.mse?.trimBefore(segment.start, 0.1);
+        }
         still = video.currentTime === lastTime ? still + 100 : 0;
         lastTime = video.currentTime;
         if (still >= 200) {
@@ -402,7 +456,6 @@ export class DomScreen implements Screen {
         clearInterval(tick);
         video.removeEventListener('error', onError);
         segment.played = true;
-        layer.mse?.trimBefore(segment.start);
         resolve(result);
       };
       video.addEventListener('error', onError);
@@ -455,15 +508,20 @@ export class DomScreen implements Screen {
 
   freezeVideo(): void {
     const layer = this.layers[this.active]!;
+    if (!layer.video.getAttribute('src')) return;
+    this.holdLastFrame(layer);
+    if (layer.mse) this.dropMse(layer);
+    else this.releaseVideo(layer.video);
+  }
+
+  /**
+   * Copies the frame on screen into the layer's image, so freeing the video's decoder leaves that frame up (and the
+   * next transition starts from it) instead of a black screen while the next video loads.
+   */
+  private holdLastFrame(layer: Layer): void {
     const video = layer.video;
-    if (!video.getAttribute('src')) return;
-    if (layer.mse) {
-      this.dropMse(layer);
-      return;
-    }
+    if (!video.classList.contains('show')) return; // under an image or a card: nothing of it is on screen
     try {
-      // Same-origin video: copy its last frame into the layer's image so the screen is not black while the next
-      // video loads, and the transition goes from that frame to the new video.
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
@@ -477,7 +535,6 @@ export class DomScreen implements Screen {
     } catch {
       // Some TV browsers cannot read video frames: a short dark gap instead.
     }
-    this.releaseVideo(video);
   }
 
   private releaseVideo(video: HTMLVideoElement): void {

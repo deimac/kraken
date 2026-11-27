@@ -19,6 +19,8 @@ class FakeSourceBuffer extends EventTarget {
   appended: number[] = [];
   removed: [number, number][] = [];
   fail = false;
+  /** Refuses the next append only, as a full buffer does until something is removed. */
+  failOnce = false;
   private ranges: [number, number][] = [];
   buffered = this.view();
   private view() {
@@ -26,7 +28,10 @@ class FakeSourceBuffer extends EventTarget {
     return { length: r.length, start: (i: number) => r[i]![0], end: (i: number) => r[i]![1] };
   }
   appendBuffer(bytes: ArrayBuffer) {
-    if (this.fail) throw new DOMException('full', 'QuotaExceededError');
+    if (this.fail || this.failOnce) {
+      this.failOnce = false;
+      throw new DOMException('full', 'QuotaExceededError');
+    }
     this.appended.push(bytes.byteLength);
     this.updating = true;
     queueMicrotask(() => {
@@ -95,6 +100,22 @@ describe('MseSession', () => {
     expect(session.segments).toEqual([a, b]);
   });
 
+  it('when the TV memory is full, drops the ads already played and appends again', async () => {
+    const video = document.createElement('video');
+    const session = new MseSession(video, CODECS);
+    await session.append('a', new ArrayBuffer(4));
+    await session.append('b', new ArrayBuffer(4));
+    video.currentTime = 16; // playing b
+    FakeMediaSource.last.sb.failOnce = true;
+    expect(await session.append('c', new ArrayBuffer(4))).toMatchObject({ start: 30, end: 45 });
+    expect(FakeMediaSource.last.sb.removed).toEqual([[0, 15]]);
+    expect(session.usable).toBe(true);
+    // Nothing played yet to drop: the refusal stands.
+    const fresh = new MseSession(document.createElement('video'), CODECS);
+    FakeMediaSource.last.sb.failOnce = true;
+    expect(await fresh.append('a', new ArrayBuffer(4))).toBeNull();
+  });
+
   it('an ad whose video starts late begins where its data begins, not in the hole before it', async () => {
     FakeSourceBuffer.lead = 0.066;
     const session = new MseSession(document.createElement('video'), CODECS);
@@ -132,8 +153,33 @@ describe('DomScreen with TV-optimized videos', () => {
     element.currentTime = 14.95;
     expect(await first).toBe('completed');
     const second = screen.present(tvVideo('b'));
+    element.currentTime = 17;
+    await new Promise((r) => setTimeout(r, 150));
+    expect(FakeMediaSource.last.sb.removed).toEqual([[0, 14.9]]); // the first ad leaves memory once the second plays
     element.currentTime = 29.95;
     expect(await second).toBe('completed');
+  });
+
+  it('downloads the TV copy again after a dropped connection or a server error, but not after a 404', async () => {
+    const issues: { kind: string; detail?: string }[] = [];
+    const root = document.body.appendChild(document.createElement('div'));
+    const screen = new DomScreen(root, { loadTimeoutMs: 50, retryDelayMs: 1, onIssue: (i) => issues.push(i) });
+    screen.setTvCodecs(CODECS);
+    for (const v of root.querySelectorAll('video')) Object.defineProperty(v, 'readyState', { value: 4 });
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array(8)));
+    expect(await screen.preload(tvVideo('a'))).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(issues).toEqual([]);
+
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+    await screen.preload(tvVideo('b')); // falls back to the uploaded file
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/b/tv'))).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ kind: 'mse_error', detail: 'download 404' });
   });
 
   it('jumps the small hole between two ads instead of stalling in it', async () => {
@@ -260,5 +306,7 @@ describe('DomScreen keeps a single video decoder busy at most', () => {
     expect(await a).toBe('completed');
     expect(await screen.preload(tvVideo('b'))).toBe(true);
     expect(loaded()).toBe(1);
+    // The bytes refused on the full buffer are appended to the fresh one: no second download.
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/b/tv'))).toHaveLength(1);
   });
 });
