@@ -18,6 +18,8 @@ interface Layer {
   card: HTMLDivElement;
   /** Set while the layer's video is fed by a MediaSource (TV-optimized ads appended back to back). */
   mse?: MseSession;
+  /** True while an ad of the layer's MediaSource is being played and watched to its end. */
+  watching?: boolean;
 }
 
 const MAX_PREFETCH_BYTES = 80 * 1024 * 1024;
@@ -44,6 +46,8 @@ async function playRetrying(video: HTMLVideoElement, attempts = 3): Promise<void
   }
 }
 
+const pageHidden = () => document.visibilityState === 'hidden';
+
 const withTimeout = <T>(p: Promise<T>, ms: number, fallback: T) => Promise.race([p, sleep(ms).then(() => fallback)]);
 
 /** Two reusable layers: one on screen, one loading the next ad. */
@@ -61,7 +65,7 @@ export class DomScreen implements Screen {
   /** mediaId → object URL of a video downloaded ahead (at most a couple, to spare the TV's memory). */
   private readonly prefetched = new Map<string, Promise<string | null>>();
   private tvCodecs: string | undefined;
-  /** The last TV copy downloaded (one, to spare the TV's memory). */
+  /** The TV copy whose append was just refused, kept for the retry on a fresh buffer (one, and only until then). */
   private lastDownload: { mediaId: string; bytes: ArrayBuffer } | null = null;
   /** Where the last preloaded MediaSource ad sits; chained = appended to the video on screen (same layer). */
   private prepared: { layer: Layer; segment: Segment; chained: boolean } | null = null;
@@ -147,12 +151,14 @@ export class DomScreen implements Screen {
    * buffer stops being used; if it is on screen it is left alone until its ad ends.
    */
   private async appendTo(layer: Layer, item: Item, onScreen: boolean): Promise<Segment | null> {
+    let bytes: ArrayBuffer | undefined;
     try {
-      const bytes = await this.downloadTv(item);
+      bytes = await this.downloadTv(item);
       const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs, null);
       if (!segment) throw new Error(`append refused: ${layer.mse?.lastError || 'timeout'}`.slice(0, 300));
       return segment;
     } catch (err) {
+      if (bytes) this.lastDownload = { mediaId: item.media.id, bytes };
       this.onIssue({ kind: 'mse_error', mediaId: item.media.id, detail: (err as Error).message });
       if (onScreen) layer.mse?.disable();
       else this.dropMse(layer);
@@ -167,6 +173,7 @@ export class DomScreen implements Screen {
   private async downloadTv(item: Item): Promise<ArrayBuffer> {
     // An append the TV refused is retried on a fresh buffer right after: reuse the bytes instead of downloading again.
     const kept = this.lastDownload;
+    this.lastDownload = null;
     if (kept?.mediaId === item.media.id) return kept.bytes;
     const limit = Math.min(MAX_DOWNLOAD_MS, Math.max(this.loadTimeoutMs * 2, (item.media.sizeBytes / SLOW_BYTES_PER_SECOND) * 1000));
     let last: Error = new Error('download');
@@ -180,11 +187,7 @@ export class DomScreen implements Screen {
       })();
       try {
         const bytes = await withTimeout(work, limit, null);
-        if (bytes) {
-          // appendBuffer copies the bytes, so the same buffer can be appended again.
-          this.lastDownload = { mediaId: item.media.id, bytes };
-          return bytes;
-        }
+        if (bytes) return bytes;
         last = new Error('timeout');
       } catch (err) {
         last = err as Error;
@@ -199,16 +202,18 @@ export class DomScreen implements Screen {
   private dropMse(layer: Layer): void {
     layer.mse?.destroy();
     layer.mse = undefined;
+    layer.watching = false;
     this.releaseVideo(layer.video);
   }
 
   /**
-   * Nothing left to play on the layer's video: paused, or a MediaSource that takes no more ads and whose ads all ended
-   * (at the end of its data a MediaSource video is not paused, it waits for more that will never come).
+   * Nothing left to play on the layer's video: paused, or a MediaSource that takes no more ads with no ad playing
+   * (at the end of its data a MediaSource video is not paused, it waits for more that will never come). Ads appended
+   * but never played (dropped by a manifest change, or appended after their time ran out) do not keep it busy.
    */
   private videoIdle(layer: Layer): boolean {
     const mse = layer.mse;
-    return layer.video.paused || (!!mse && !mse.usable && mse.segments.every((s) => s.played));
+    return layer.video.paused || (!!mse && !mse.usable && !layer.watching);
   }
 
   /** The video on screen is busy decoding (TVs have a single decoder): nothing else may load meanwhile. */
@@ -420,12 +425,18 @@ export class DomScreen implements Screen {
   private watchSegment(layer: Layer, segment: Segment): Promise<PlayResult> {
     const video = layer.video;
     const report = this.onIssue;
+    layer.watching = true;
     return new Promise((resolve) => {
       let lastTime = video.currentTime;
       let still = 0;
       let trimmed = false;
       const tick = setInterval(() => {
         if (video.currentTime >= segment.end - 0.12) return finish('completed');
+        // A hidden page (covered or minimized window) has its video paused by the browser: that is not a stall.
+        if (pageHidden()) {
+          still = 0;
+          return;
+        }
         if (!trimmed && video.currentTime >= segment.start + 1) {
           // Well into this ad: the ads before it are no longer needed. TVs have little memory for video.
           trimmed = true;
@@ -456,6 +467,7 @@ export class DomScreen implements Screen {
         clearInterval(tick);
         video.removeEventListener('error', onError);
         segment.played = true;
+        layer.watching = false;
         resolve(result);
       };
       video.addEventListener('error', onError);
@@ -467,7 +479,7 @@ export class DomScreen implements Screen {
     return new Promise((resolve) => {
       let lastTime = video.currentTime;
       const watchdog = setInterval(() => {
-        if (video.currentTime === lastTime) {
+        if (video.currentTime === lastTime && !pageHidden()) {
           report({ kind: 'stalled', mediaId, detail: `at ${Math.round(video.currentTime)}s readyState=${video.readyState}` });
           finish('failed');
         }

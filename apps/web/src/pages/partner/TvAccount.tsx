@@ -33,6 +33,7 @@ const ISSUE_LABEL: Record<string, string> = {
   stalled: 'Vídeo travou durante a exibição',
   video_error: 'Erro durante o vídeo',
   mse_error: 'Vídeo não pôde entrar na sequência (a TV carregou de outro jeito)',
+  player_reload: 'O player se recarregou sozinho por estar parado',
   youtube_error: 'Vídeo do YouTube não pode tocar fora do YouTube (pulado)',
   youtube_stalled: 'YouTube não começou a tocar (pulado)',
   youtube_api: 'Não foi possível carregar o YouTube',

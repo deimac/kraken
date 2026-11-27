@@ -55,6 +55,15 @@ describe('runPlayer', () => {
     expect(sleep).toHaveBeenCalledWith(1500);
   });
 
+  it('retries at once a video refused while the previous one was still on screen (chained videos)', async () => {
+    const screen = Object.assign(new FakeScreen(), { canChain: () => true });
+    screen.failOnce.add('B');
+    const sleep = vi.fn(async () => {});
+    await runPlayer({ screen, manifest: () => manifest([video('A'), video('B')]), sleep, running: until(3) });
+    expect(screen.log.filter((l) => l.startsWith('present')).slice(0, 2)).toEqual(['present A', 'present B']);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it('plays videos back to back one at a time: the next video loads only after the current one ended', async () => {
     const screen = new FakeScreen();
     await runPlayer({ screen, manifest: () => manifest([video('A'), video('B'), item('C')]), sleep: async () => {}, running: until(3) });

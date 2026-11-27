@@ -15,6 +15,24 @@ import { createYoutubeProgram } from './youtube';
 
 const root = document.getElementById('app')!;
 
+// Watchdog reloads in a row without an ad played since; kept across reloads of this tab.
+const RELOADS_KEY = 'kraken.watchdogReloads';
+function watchdogReloads(): number {
+  try {
+    return Number(sessionStorage.getItem(RELOADS_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+function setWatchdogReloads(n: number): void {
+  try {
+    if (n > 0) sessionStorage.setItem(RELOADS_KEY, String(n));
+    else if (sessionStorage.getItem(RELOADS_KEY) !== null) sessionStorage.removeItem(RELOADS_KEY);
+  } catch {
+    // no storage on this TV: no backoff
+  }
+}
+
 async function start() {
   root.innerHTML = '';
   keepScreenOn();
@@ -26,11 +44,11 @@ async function start() {
       issues = issues.slice(-50);
     },
   });
-  const sendIssues = () => {
-    if (!issues.length) return;
+  const sendIssues = (): Promise<unknown> => {
+    if (!issues.length) return Promise.resolve();
     const batch = issues;
     issues = [];
-    void api('/api/player/events', { method: 'POST', body: { events: batch } }).catch(() => undefined);
+    return api('/api/player/events', { method: 'POST', body: { events: batch } }).catch(() => undefined);
   };
   const program = createYoutubeProgram({
     root,
@@ -64,7 +82,7 @@ async function start() {
   });
   const flush = () => {
     void plays.flush();
-    sendIssues();
+    void sendIssues();
   };
   setInterval(flush, 30_000);
   window.addEventListener('online', flush);
@@ -75,7 +93,14 @@ async function start() {
     hasAds: () => (manifest.current()?.items.length ?? 0) > 0,
     programOn: () => (manifest.current()?.youtube?.playlists.length ?? 0) > 0,
     reachable: () => fetch('/api/player/manifest', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.ok, () => false),
-    reload: () => location.reload(),
+    hidden: () => document.visibilityState === 'hidden',
+    reloads: watchdogReloads,
+    reload: (reason) => {
+      // The panel must know the TV reloaded itself, and why: send that (and what was pending) before leaving.
+      issues.push({ kind: 'player_reload', detail: `${reason}, reload ${watchdogReloads() + 1}`, at: new Date().toISOString() });
+      setWatchdogReloads(watchdogReloads() + 1);
+      void Promise.race([sendIssues(), new Promise((r) => setTimeout(r, 3000))]).then(() => location.reload());
+    },
   });
   setInterval(() => void watchdog.check(), 30_000);
   const showWaiting = screen.showWaiting.bind(screen);
@@ -96,6 +121,7 @@ async function start() {
     onPlayed: (item, result) => {
       if (result !== 'completed') return;
       watchdog.played();
+      setWatchdogReloads(0);
       plays.add(playEvent(item));
       if (plays.size() >= 50) flush();
     },

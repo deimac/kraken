@@ -295,6 +295,40 @@ describe('DomScreen keeps a single video decoder busy at most', () => {
     expect(screen.canChain(tvVideo('a'), tvVideo('c'))).toBe(false);
   });
 
+  it('an ad appended but never played does not keep the screen busy after a failed append', async () => {
+    const { screen, videos, loaded } = setup();
+    expect(await screen.preload(tvVideo('a'))).toBe(true);
+    const a = screen.present(tvVideo('a'));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(await screen.preload(tvVideo('b'))).toBe(true); // appended, then dropped by a manifest change
+    FakeMediaSource.last.sb.fail = true;
+    expect(await screen.preload(tvVideo('c'))).toBe(false);
+    videos.forEach((v) => (v.currentTime = 15));
+    expect(await a).toBe('completed');
+    expect(await screen.preload(tvVideo('c'))).toBe(true);
+    expect(loaded()).toBe(1);
+  });
+
+  it('a video paused by the browser while the page is hidden is not reported as stalled', async () => {
+    const issues: { kind: string }[] = [];
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: () => Promise.resolve() });
+    const root = document.body.appendChild(document.createElement('div'));
+    const screen = new DomScreen(root, { loadTimeoutMs: 50, stallTimeoutMs: 300, onIssue: (i) => issues.push(i) });
+    screen.setTvCodecs(CODECS);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    for (const v of root.querySelectorAll('video')) Object.defineProperty(v, 'readyState', { value: 4 });
+    expect(await screen.preload(tvVideo('a'))).toBe(true);
+    let done = false;
+    const a = screen.present(tvVideo('a')).then((r) => ((done = true), r));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    await new Promise((r) => setTimeout(r, 700)); // the playhead does not move: more than the stall limit
+    expect(done).toBe(false);
+    expect(issues).toEqual([]);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    expect(await a).toBe('failed'); // visible and still not moving: now it is a stall
+    expect(issues).toMatchObject([{ kind: 'stalled' }]);
+  });
+
   it('after a failed append, the next video still loads once the ad on screen has ended (no stuck waiting screen)', async () => {
     const { screen, videos, loaded } = setup();
     expect(await screen.preload(tvVideo('a'))).toBe(true);

@@ -53,7 +53,8 @@ export async function runPlayer(deps: Deps): Promise<void> {
   let sourceSignature = '';
   let rotation: Rotation | null = null;
   // closes: no piece of the item's block is left after it (a YouTube break may end right after it).
-  type Pending = { item: Item; ready: Promise<boolean>; closes: boolean; retried?: boolean };
+  // early: loaded while the previous ad was still on screen (nothing had been freed for it yet).
+  type Pending = { item: Item; ready: Promise<boolean>; closes: boolean; retried?: boolean; early?: boolean };
   let pending: Pending | null = null;
   let failures = 0;
   const now = deps.now ?? Date.now;
@@ -115,9 +116,10 @@ export async function runPlayer(deps: Deps): Promise<void> {
     pending = null;
     midBlock = !current.closes;
     if (!(await current.ready)) {
-      // TVs can take a moment to free the decoder of the video that just ended: try once more before skipping.
+      // Try once more before skipping. A video loaded after the previous one ended may have found the TV's decoder
+      // still busy: give it a moment. One loaded early (refused while the previous ad played) retries at once.
       if (current.item.media.mediaType === 'video' && !current.retried) {
-        await deps.sleep(1500);
+        if (!current.early) await deps.sleep(1500);
         pending = { item: current.item, ready: screen.preload(current.item), closes: current.closes, retried: true };
         continue;
       }
@@ -154,7 +156,7 @@ export async function runPlayer(deps: Deps): Promise<void> {
     const oneDecoder =
       current.item.media.mediaType === 'video' && next.media.mediaType === 'video' && !screen.canChain?.(current.item, next);
     if (oneDecoder) screen.prefetch?.(next);
-    else pending = { item: next, ready: screen.preload(next), closes: nextCloses };
+    else pending = { item: next, ready: screen.preload(next), closes: nextCloses, early: true };
     const result = await playing;
     if (oneDecoder) {
       screen.freezeVideo?.();
