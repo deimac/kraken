@@ -154,8 +154,7 @@ export class DomScreen implements Screen {
     let bytes: ArrayBuffer | undefined;
     try {
       bytes = await this.downloadTv(item);
-      // On a TV short of video memory the append waits for the ad on screen to make room: give it that long.
-      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs + layer.mse!.remainingMs() + 5000, null);
+      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs, null);
       if (!segment) throw new Error(`append refused: ${layer.mse?.lastError || 'timeout'}`.slice(0, 300));
       return segment;
     } catch (err) {
@@ -366,7 +365,7 @@ export class DomScreen implements Screen {
       layer.mse?.skipBefore(segment);
       const t = layer.video.currentTime;
       if (t < segment.start - 0.25 || t > segment.end) layer.video.currentTime = segment.start;
-      if (layer.video.paused) await playRetrying(layer.video).catch(() => undefined);
+      if (layer.video.paused) await layer.video.play().catch(() => undefined);
       return this.watchSegment(layer, segment);
     }
     const previous = this.active;
