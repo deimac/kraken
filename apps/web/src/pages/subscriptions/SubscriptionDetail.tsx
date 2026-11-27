@@ -28,7 +28,7 @@ const EVENT_LABEL: Record<string, string> = {
   changes_requested: 'Correção pedida',
 };
 
-const HISTORY_PAGE = 10;
+const HISTORY_PAGE = 5;
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4';
 const DAY_MS = 86_400_000;
