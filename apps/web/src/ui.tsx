@@ -274,14 +274,17 @@ export function BarChart({ label, data, format = (s) => s }: {
           {data.map((d, i) => <span key={d.label}>{(data.length - 1 - i) % every === 0 ? format(d.label) : ''}</span>)}
         </div>
       </div>
-      <table className="visually-hidden">
-        <caption>{label}</caption>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.label}><th scope="row">{format(d.label)}</th><td>{num(d.value)}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      {/* A table ignores the 1px height of .visually-hidden and would stretch the page: clip it inside a block. */}
+      <div className="visually-hidden">
+        <table>
+          <caption>{label}</caption>
+          <tbody>
+            {data.map((d) => (
+              <tr key={d.label}><th scope="row">{format(d.label)}</th><td>{num(d.value)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
