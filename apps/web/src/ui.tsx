@@ -1,5 +1,5 @@
 import {
-  IconAd2, IconBuildingCommunity, IconBuildingStore, IconChartBar, IconDeviceTv, IconPhotoVideo, IconShieldCheck, IconWorld,
+  IconAd2, IconBuildingCommunity, IconChevronLeft, IconChevronRight, IconBuildingStore, IconChartBar, IconDeviceTv, IconPhotoVideo, IconShieldCheck, IconWorld,
   IconSettings, IconHome, IconLogout, IconReceipt, IconReceipt2, IconSearch, IconSpeakerphone, IconTags, IconUsersGroup,
 } from '@tabler/icons-react';
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
@@ -286,5 +286,21 @@ export function BarChart({ label, data, format = (s) => s }: {
         </table>
       </div>
     </figure>
+  );
+}
+
+/** Previous / next buttons for a list shown in pages; hidden when everything fits in one. */
+export function Pager({ page, pages, onPage, label }: { page: number; pages: number; onPage: (page: number) => void; label: string }) {
+  if (pages <= 1) return null;
+  return (
+    <nav className="pager" aria-label={label}>
+      <button type="button" className="btn" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        <IconChevronLeft size={16} aria-hidden="true" />Mais recentes
+      </button>
+      <span className="muted">Página {page} de {pages}</span>
+      <button type="button" className="btn" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        Mais antigos<IconChevronRight size={16} aria-hidden="true" />
+      </button>
+    </nav>
   );
 }

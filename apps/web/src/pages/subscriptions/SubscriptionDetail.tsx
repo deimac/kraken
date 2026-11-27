@@ -8,7 +8,7 @@ import { api } from '../../api';
 import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, initials, isoDay, lastDay, periodEnd, pieceName, toApiRange } from '../../format';
 import { errorMessage } from '../../messages';
 import type { Campaign, CampaignDetail, Piece, PieceStatus } from '../../types';
-import { Badge, ConfirmDialog, Field, IconButton, Notice } from '../../ui';
+import { Badge, ConfirmDialog, Field, IconButton, Notice, Pager } from '../../ui';
 import type { Base } from './SubscriptionList';
 
 const EVENT_LABEL: Record<string, string> = {
@@ -27,6 +27,8 @@ const EVENT_LABEL: Record<string, string> = {
   approved: 'Aprovada',
   changes_requested: 'Correção pedida',
 };
+
+const HISTORY_PAGE = 10;
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,video/mp4';
 const DAY_MS = 86_400_000;
@@ -98,6 +100,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [reason, setReason] = useState('');
   const [days, setDays] = useState({ start: '', end: '' });
+  const [historyPage, setHistoryPage] = useState(1);
   const [filter, setFilter] = useState<Filter>('all');
   const [dragging, setDragging] = useState(false);
 
@@ -166,6 +169,11 @@ export function SubscriptionDetail({ base }: { base: Base }) {
   const open = c.status !== 'cancelled';
   const pieceById = new Map(pieces.map((p) => [p.id, p]));
   const period = periodInfo(c);
+  // Newest first; the API sends the history oldest first.
+  const history = [...reviews].reverse();
+  const historyPages = Math.max(1, Math.ceil(history.length / HISTORY_PAGE));
+  const shownPage = Math.min(historyPage, historyPages);
+  const historyShown = history.slice((shownPage - 1) * HISTORY_PAGE, shownPage * HISTORY_PAGE);
 
   const canRemove = (p: Piece) => (isPartner ? true : p.status === 'pending_review' || p.status === 'rejected');
   const count = (f: Filter) => (f === 'all' ? pieces.length : pieces.filter((p) => p.status === f).length);
@@ -438,7 +446,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
 
       <h2 style={{ marginTop: 24 }}>Histórico</h2>
       <div className="list">
-        {reviews.map((r, i) => (
+        {historyShown.map((r, i) => (
           <div className="row" key={i}>
             <div className="row-main">
               <div>
@@ -455,6 +463,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
           </div>
         ))}
       </div>
+      <Pager page={shownPage} pages={historyPages} onPage={setHistoryPage} label="Páginas do histórico" />
 
       <ConfirmDialog
         open={dialog?.kind === 'reject'}

@@ -138,6 +138,26 @@ describe('subscription page (partner)', () => {
     expect(screen.getByText(/antes: 01\/11\/2026 a 30\/11\/2026/)).toBeTruthy();
   });
 
+  it('shows the history newest first, ten per page', async () => {
+    const reviews = [
+      { action: 'created', reason: null, mediaId: null, createdAt: '2026-11-01T12:00:00Z' },
+      ...Array.from({ length: 11 }, (_, i) => ({
+        action: i % 2 ? 'resumed' : 'paused', reason: null, mediaId: null, createdAt: `2026-11-${String(i + 2).padStart(2, '0')}T12:00:00Z`,
+      })),
+    ];
+    mockApi({ 'GET /api/auth/me': { user: partnerUser }, 'GET /api/campaigns/c1': detail({ reviews }) });
+    renderAt('/parceiro/assinaturas/c1');
+    const list = (await screen.findByRole('heading', { name: 'Histórico' })).nextElementSibling as HTMLElement;
+    const rows = () => [...list.querySelectorAll('.row')].map((r) => r.querySelector('.row-main > div')!.textContent);
+    expect(rows()).toHaveLength(10);
+    expect(rows()[0]).toBe('Pausada');
+    expect(screen.getByText('Página 1 de 2')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Mais recentes' }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Mais antigos' }));
+    expect(rows()).toEqual(['Pausada', 'Assinatura criada']);
+    expect(screen.getByText('Página 2 de 2')).toBeTruthy();
+  });
+
   it('uploads several files, reporting each result', async () => {
     let n = 0;
     const calls = mockApi({
