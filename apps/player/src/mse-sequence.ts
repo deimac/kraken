@@ -38,6 +38,8 @@ export class MseSession {
   constructor(
     private readonly video: HTMLVideoElement,
     private readonly codecs: string,
+    /** Pause between attempts to append an ad that does not fit yet. */
+    private readonly retryMs = 1000,
   ) {
     this.mediaSource = new MediaSource();
     this.url = URL.createObjectURL(this.mediaSource);
@@ -72,21 +74,34 @@ export class MseSession {
         if (sb.updating) await once(sb, 'updateend');
         // In sequence mode this sets where the next coded frame group starts: right after the previous ad.
         sb.timestampOffset = start;
+        sb.appendBuffer(bytes); // throws at once when it does not fit; its events only come later
         const done = Promise.race([once(sb, 'updateend').then(() => true), once(sb, 'error').then(() => false)]);
-        sb.appendBuffer(bytes);
         if (!(await done)) throw new Error(`decode error code=${this.video.error?.code ?? '?'}`);
       };
       try {
         await appendOnce();
-      } catch (err) {
-        // The TV's video memory is full: drop the ads already played and try once more before giving up.
-        const freed = (err as Error)?.name === 'QuotaExceededError' && (await this.dropPlayed(sb));
-        try {
-          if (!freed) throw err;
-          await appendOnce();
-        } catch (last) {
+      } catch (first) {
+        // TVs give video little memory (Samsung: about one ad's worth): the next ad only fits once most of the one
+        // playing has gone by. Keep trying while it plays, dropping what was already shown, instead of giving up.
+        let last = first;
+        const began = Date.now();
+        const deadline = began + this.remainingMs() + 5000;
+        let fits = false;
+        while (!fits && (last as Error)?.name === 'QuotaExceededError') {
+          await this.dropPlayed(sb);
+          try {
+            await appendOnce();
+            fits = true;
+          } catch (again) {
+            last = again;
+            if (this.remainingMs() <= 1000 || Date.now() >= deadline) break;
+            await new Promise((r) => setTimeout(r, this.retryMs));
+          }
+        }
+        if (!fits) {
           const e = last as Error;
-          this.lastError = `${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message ?? String(last)}${freed ? ' (after freeing played ads)' : ''}`;
+          const waited = Math.round((Date.now() - began) / 1000);
+          this.lastError = `${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message ?? String(last)}${waited ? ` (tried for ${waited}s)` : ''}`;
           this.broken = true;
           return null;
         }
@@ -107,15 +122,26 @@ export class MseSession {
     return result;
   }
 
+  /** Milliseconds left of the ad under the playhead; 0 when none is playing (a fresh or finished buffer). */
+  remainingMs(): number {
+    if (this.video.paused) return 0;
+    const t = this.video.currentTime;
+    // The latest match: in the last instants of an ad the playhead already counts as being in the one after it.
+    for (let i = this.segments.length - 1; i >= 0; i--) {
+      const s = this.segments[i]!;
+      if (t >= s.start - 0.5 && t < s.end) return (s.end - t) * 1000;
+    }
+    return 0;
+  }
+
   /**
-   * Removes everything before the ad under the playhead (an ad's start is a keyframe, so nothing it needs goes).
-   * False when there is nothing to remove.
+   * Removes what was already shown, up to 4 s behind the playhead: a removal also takes the frames after it up to
+   * the next keyframe (ads have one every 2 s), so nothing still to be shown goes. False when there is nothing to remove.
    */
   private async dropPlayed(sb: SourceBuffer): Promise<boolean> {
-    const t = this.video.currentTime;
-    const current = this.segments.find((s) => t >= s.start - 0.5 && t < s.end);
-    const until = current ? current.start : 0;
-    if (until <= 0.1) return false;
+    const until = this.video.currentTime - 4;
+    const from = sb.buffered.length ? sb.buffered.start(0) : until;
+    if (until - from <= 0.1) return false;
     try {
       if (sb.updating) await once(sb, 'updateend');
       const done = once(sb, 'updateend');

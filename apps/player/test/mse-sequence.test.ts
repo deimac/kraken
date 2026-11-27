@@ -21,6 +21,8 @@ class FakeSourceBuffer extends EventTarget {
   fail = false;
   /** Refuses the next append only, as a full buffer does until something is removed. */
   failOnce = false;
+  /** Refuses appends while this holds, as a buffer with no room until the ad playing has gone by. */
+  failWhile: (() => boolean) | null = null;
   private ranges: [number, number][] = [];
   buffered = this.view();
   private view() {
@@ -28,7 +30,8 @@ class FakeSourceBuffer extends EventTarget {
     return { length: r.length, start: (i: number) => r[i]![0], end: (i: number) => r[i]![1] };
   }
   appendBuffer(bytes: ArrayBuffer) {
-    if (this.fail || this.failOnce) {
+    if (this.fail) throw new DOMException('broken', 'InvalidStateError');
+    if (this.failOnce || this.failWhile?.()) {
       this.failOnce = false;
       throw new DOMException('full', 'QuotaExceededError');
     }
@@ -108,13 +111,42 @@ describe('MseSession', () => {
     video.currentTime = 16; // playing b
     FakeMediaSource.last.sb.failOnce = true;
     expect(await session.append('c', new ArrayBuffer(4))).toMatchObject({ start: 30, end: 45 });
-    expect(FakeMediaSource.last.sb.removed).toEqual([[0, 15]]);
+    expect(FakeMediaSource.last.sb.removed).toEqual([[0, 12]]); // 4 s behind the playhead: nothing still to show
     expect(session.usable).toBe(true);
     // Nothing played yet to drop: the refusal stands.
     const fresh = new MseSession(document.createElement('video'), CODECS);
-    FakeMediaSource.last.sb.failOnce = true;
+    FakeMediaSource.last.sb.failWhile = () => true;
     expect(await fresh.append('a', new ArrayBuffer(4))).toBeNull();
     expect(fresh.lastError).toBe('QuotaExceededError: full'); // shown in the panel's diagnostics
+  });
+
+  it('keeps trying an ad that does not fit yet while the one on screen plays, and gives up only at its end', async () => {
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'paused', { value: false });
+    const session = new MseSession(video, CODECS, 5);
+    await session.append('a', new ArrayBuffer(4));
+    video.currentTime = 1;
+    // Room only once the ad on screen is past its 10th second.
+    FakeMediaSource.last.sb.failWhile = () => video.currentTime < 10;
+    const b = session.append('b', new ArrayBuffer(4));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(session.segments).toHaveLength(1);
+    video.currentTime = 11;
+    expect(await b).toMatchObject({ start: 15, end: 30 });
+    expect(session.usable).toBe(true);
+
+    // In the last instants of an ad, the time left is that of the next one (already appended).
+    video.currentTime = 14.9;
+    expect(session.remainingMs()).toBeCloseTo(15_100, -1);
+
+    // It never fits: the attempts stop when the ad on screen is about to end.
+    FakeMediaSource.last.sb.failWhile = () => true;
+    const c = session.append('c', new ArrayBuffer(4));
+    await new Promise((r) => setTimeout(r, 30));
+    video.currentTime = 29.5;
+    expect(await c).toBeNull();
+    expect(session.lastError).toContain('QuotaExceededError');
+    expect(session.usable).toBe(false);
   });
 
   it('an ad whose video starts late begins where its data begins, not in the hole before it', async () => {
