@@ -12,7 +12,7 @@ interface EventMedia {
 }
 interface TvEvent {
   kind: string; detail?: string | null; at: string; userAgent: string | null; tvId: string | null; tvLabel: string | null;
-  mediaId?: string | null; media?: EventMedia | null;
+  mediaId?: string | null; media?: EventMedia | null; playerVersion?: string | null;
 }
 
 /** Which media a problem was about, as the partner knows it. */
@@ -49,9 +49,16 @@ const EVENTS_PAGE = 10;
 /** Recent problems reported by the partner's TVs, each with the TV that reported it. */
 function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
   const [events, setEvents] = useState<TvEvent[] | null>(null);
+  // The version now deployed: a problem sent by a player of another version came before the TV updated itself.
+  const [version, setVersion] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const load = useCallback(() => {
-    api<{ events: TvEvent[] }>('/api/partner/tv-events').then((r) => setEvents(r.events)).catch(() => setEvents([]));
+    api<{ events: TvEvent[]; version?: string | null }>('/api/partner/tv-events')
+      .then((r) => {
+        setEvents(r.events);
+        setVersion(r.version ?? null);
+      })
+      .catch(() => setEvents([]));
     setPage(1);
   }, []);
   useEffect(load, [load]);
@@ -109,7 +116,9 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
                     </div>
                   )}
                   <div className="row-sub">
-                    {name}{!e.tvId && ' (desconectada)'} · {new Date(e.at).toLocaleString('pt-BR')}{e.detail ? ` · ${e.detail}` : ''}
+                    {name}{!e.tvId && ' (desconectada)'} · {new Date(e.at).toLocaleString('pt-BR')}
+                    {e.playerVersion && version ? (e.playerVersion === version ? ' · player atual' : ' · player anterior') : ''}
+                    {e.detail ? ` · ${e.detail}` : ''}
                   </div>
                 </div>
               </div>

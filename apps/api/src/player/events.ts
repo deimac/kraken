@@ -25,6 +25,8 @@ const Batch = z
       )
       .min(1)
       .max(50),
+    // The version the server reported when this player was loaded (older players send none).
+    version: z.string().min(1).max(64).optional(),
   })
   .strict();
 
@@ -33,7 +35,7 @@ const Batch = z
  * device nobody can see from here can be diagnosed from the panel. Each event remembers which TV (session) sent
  * it; only the latest ones per partner are kept — a troubleshooting aid, not a record.
  */
-export const tvEventRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
+export const tvEventRoutes: FastifyPluginAsync<{ db: Db; version?: string }> = async (app, { db, version }) => {
   app.post('/api/player/events', { preHandler: requireRole('player') }, async (req, reply) => {
     const body = parse(Batch, req.body, reply);
     if (!body) return reply;
@@ -43,7 +45,7 @@ export const tvEventRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
     const userAgent = req.headers['user-agent']?.slice(0, 300) ?? null;
     await db.transaction(async (tx) => {
       await tx.insert(tvEvents).values(
-        body.events.map((e) => ({ partnerId, sessionId, kind: e.kind, mediaId: e.mediaId, detail: e.detail, userAgent, at: new Date(e.at) })),
+        body.events.map((e) => ({ partnerId, sessionId, kind: e.kind, mediaId: e.mediaId, detail: e.detail, userAgent, playerVersion: body.version, at: new Date(e.at) })),
       );
       const [cut] = await tx
         .select({ id: tvEvents.id })
@@ -61,7 +63,7 @@ export const tvEventRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
     const rows = await db
       .select({
         kind: tvEvents.kind, detail: tvEvents.detail, mediaId: tvEvents.mediaId, at: tvEvents.at, userAgent: tvEvents.userAgent,
-        tvId: tvEvents.sessionId, tvLabel: sessions.label,
+        tvId: tvEvents.sessionId, tvLabel: sessions.label, playerVersion: tvEvents.playerVersion,
         mediaName: media.originalName, mediaType: media.mediaType,
         campaignId: campaigns.id, campaignName: campaigns.name, campaignKind: campaigns.kind, campaignPartnerId: campaigns.partnerId,
       })
@@ -84,7 +86,8 @@ export const tvEventRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
           : { name: null, type: mediaType, kind: campaignKind, campaignId: null, campaignName: null },
       };
     });
-    return { events };
+    // With the version now deployed, the panel can tell which problems came from an older player.
+    return { events, version: version ?? null };
   });
 };
 

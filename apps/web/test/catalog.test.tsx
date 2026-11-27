@@ -284,6 +284,22 @@ describe('TV account', () => {
     expect(screen.getByText('Mídia que não existe mais')).toBeTruthy();
   });
 
+  it('tells problems sent by the current player from those of an older one', async () => {
+    const ev = (o: object) => ({ kind: 'stalled', at: '2026-11-27T19:00:00Z', userAgent: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)', tvId: null, tvLabel: null, ...o });
+    mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/partner': { partner: { id: 'p1', name: 'Ironberg', slug: 'ironberg', transition: 'fade', transitionMs: 600 } },
+      'GET /api/partner/tv-events': {
+        version: 'v2',
+        events: [ev({ detail: 'um', playerVersion: 'v2' }), ev({ detail: 'dois', playerVersion: 'v1' }), ev({ detail: 'tres', playerVersion: null })],
+      },
+    });
+    renderAt('/parceiro/tv');
+    expect((await screen.findByText(/· um$/)).textContent).toContain('· player atual ·');
+    expect(screen.getByText(/· dois$/).textContent).toContain('· player anterior ·');
+    expect(screen.getByText(/· tres$/).textContent).not.toContain('player');
+  });
+
   it('pages the TV problems ten at a time', async () => {
     const events = Array.from({ length: 12 }, (_, i) => ({
       kind: i === 0 ? 'mse_error' : 'stalled', detail: `evento ${i + 1}`, at: '2026-10-13T12:00:00Z', userAgent: 'Mozilla/5.0 AFTMM Silk/120',

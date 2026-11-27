@@ -1,0 +1,1 @@
+ALTER TABLE "tv_events" ADD COLUMN "player_version" text;

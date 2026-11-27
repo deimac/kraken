@@ -38,6 +38,8 @@ async function start() {
   keepScreenOn();
   // Problems on this TV go to the panel (Conta da TV → Diagnóstico), in small batches.
   let issues: { kind: string; mediaId?: string; detail?: string; at: string }[] = [];
+  // The deploy this player was loaded from (the first one the server reports): sent with the problems.
+  let loadedVersion: string | undefined;
   const screen = new DomScreen(root, {
     onIssue: (issue) => {
       issues.push({ ...issue, at: new Date().toISOString() });
@@ -48,7 +50,7 @@ async function start() {
     if (!issues.length) return Promise.resolve();
     const batch = issues;
     issues = [];
-    return api('/api/player/events', { method: 'POST', body: { events: batch } }).catch(() => undefined);
+    return api('/api/player/events', { method: 'POST', body: { events: batch, ...(loadedVersion ? { version: loadedVersion } : {}) } }).catch(() => undefined);
   };
   const program = createYoutubeProgram({
     root,
@@ -60,6 +62,7 @@ async function start() {
   const seenVersion = watchVersion(() => location.reload());
   const fetchManifest = async () => {
     const m = await api<Manifest>('/api/player/manifest');
+    loadedVersion ??= m.version;
     seenVersion(m.version);
     return m;
   };

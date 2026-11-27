@@ -176,6 +176,13 @@
       "when": 1795785631196,
       "tag": "0024_period_changed",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795808643791,
+      "tag": "0025_tv_event_player_version",
+      "breakpoints": true
     }
   ]
 }

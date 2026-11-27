@@ -160,6 +160,8 @@ export const tvEvents = pgTable(
     mediaId: uuid('media_id'),
     detail: text('detail'),
     userAgent: text('user_agent'),
+    // The deploy the TV's player was loaded from: tells problems of an older player from those of the current one.
+    playerVersion: text('player_version'),
     at: timestamp('at', { withTimezone: true }).notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
   },

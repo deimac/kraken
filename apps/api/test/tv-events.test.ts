@@ -54,6 +54,15 @@ describe('TV diagnostics', () => {
     expect(event.media).toEqual({ name: 'Imagem 01', type: 'image', kind: 'commercial', campaignId: c.id, campaignName: 'Loja · Ouro' });
   });
 
+  it('keeps the version of the player that sent each problem, next to the one now deployed', async () => {
+    const send = (payload: object) => t.app.inject({ method: 'POST', url: '/api/player/events', headers: { cookie: tvA }, payload });
+    await send({ version: 'abc123', events: [{ kind: 'stalled', detail: 'novo', at: '2026-11-27T19:00:00Z' }] });
+    await send({ events: [{ kind: 'stalled', detail: 'player antigo, sem versão', at: '2026-11-27T19:00:01Z' }] });
+    const list = (await t.app.inject({ method: 'GET', url: '/api/partner/tv-events', headers: { cookie: s.gerenteA } })).json();
+    expect(list.version).toBe('t');
+    expect(list.events.slice(0, 2).map((e: { playerVersion: string | null }) => e.playerVersion)).toEqual([null, 'abc123']);
+  });
+
   it('validates input and requires a TV session', async () => {
     expect((await t.app.inject({ method: 'POST', url: '/api/player/events', payload: { events } })).statusCode).toBe(401);
     expect((await t.app.inject({ method: 'POST', url: '/api/player/events', headers: { cookie: tvA }, payload: { events: [{ kind: 'x'.repeat(200), at: 'ontem' }] } })).statusCode).toBe(400);
