@@ -114,6 +114,7 @@ describe('MseSession', () => {
     const fresh = new MseSession(document.createElement('video'), CODECS);
     FakeMediaSource.last.sb.failOnce = true;
     expect(await fresh.append('a', new ArrayBuffer(4))).toBeNull();
+    expect(fresh.lastError).toBe('QuotaExceededError: full'); // shown in the panel's diagnostics
   });
 
   it('an ad whose video starts late begins where its data begins, not in the hole before it', async () => {

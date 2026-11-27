@@ -150,7 +150,7 @@ export class DomScreen implements Screen {
     try {
       const bytes = await this.downloadTv(item);
       const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs, null);
-      if (!segment) throw new Error('append refused');
+      if (!segment) throw new Error(`append refused: ${layer.mse?.lastError || 'timeout'}`.slice(0, 300));
       return segment;
     } catch (err) {
       this.onIssue({ kind: 'mse_error', mediaId: item.media.id, detail: (err as Error).message });

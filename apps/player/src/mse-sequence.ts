@@ -32,6 +32,8 @@ export class MseSession {
   private chain: Promise<unknown> = Promise.resolve();
   private readonly opened: Promise<boolean>;
   private broken = false;
+  /** Why the last append was refused, for the panel's diagnostics. */
+  lastError = '';
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -60,7 +62,10 @@ export class MseSession {
   /** Appends one whole ad (init + fragments) after the previous one; null when the buffer refused it. */
   append(mediaId: string, bytes: ArrayBuffer): Promise<Segment | null> {
     const run = async (): Promise<Segment | null> => {
-      if (!(await this.opened) || !this.sourceBuffer) return null;
+      if (!(await this.opened) || !this.sourceBuffer) {
+        this.lastError = 'buffer not created';
+        return null;
+      }
       const sb = this.sourceBuffer;
       const start = this.segments.at(-1)?.end ?? 0;
       const appendOnce = async () => {
@@ -69,7 +74,7 @@ export class MseSession {
         sb.timestampOffset = start;
         const done = Promise.race([once(sb, 'updateend').then(() => true), once(sb, 'error').then(() => false)]);
         sb.appendBuffer(bytes);
-        if (!(await done)) throw new Error('append failed');
+        if (!(await done)) throw new Error(`decode error code=${this.video.error?.code ?? '?'}`);
       };
       try {
         await appendOnce();
@@ -79,13 +84,16 @@ export class MseSession {
         try {
           if (!freed) throw err;
           await appendOnce();
-        } catch {
+        } catch (last) {
+          const e = last as Error;
+          this.lastError = `${e?.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e?.message ?? String(last)}${freed ? ' (after freeing played ads)' : ''}`;
           this.broken = true;
           return null;
         }
       }
       const [dataStart, end] = lastRange(sb, start);
       if (end <= start) {
+        this.lastError = 'nothing buffered';
         this.broken = true;
         return null;
       }
