@@ -258,11 +258,22 @@ export const campaignRoutes: FastifyPluginAsync<{ db: Db; storage?: LocalStorage
       if (!plan) return reply.code(400).send({ error: 'invalid_plan' });
       fromPlan = { frequencyLevel: plan.frequencyLevel, priceCents: plan.priceCents };
     }
-    const [campaign] = await db
-      .update(campaigns)
-      .set({ ...body, ...fromPlan, updatedAt: new Date() })
-      .where(and(eq(campaigns.id, c.id), ne(campaigns.status, 'cancelled')))
-      .returning();
+    const periodChanged = startsAt.getTime() !== c.startsAt.getTime() || endsAt.getTime() !== c.endsAt.getTime();
+    const campaign = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(campaigns)
+        .set({ ...body, ...fromPlan, updatedAt: new Date() })
+        .where(and(eq(campaigns.id, c.id), ne(campaigns.status, 'cancelled')))
+        .returning();
+      // The history keeps the period it had before, so a change of days can be traced.
+      if (row && periodChanged) {
+        await logEvent(tx, {
+          campaignId: c.id, action: 'period_changed', actorUserId: req.user!.id,
+          reason: `${c.startsAt.toISOString()}/${c.endsAt.toISOString()}`,
+        });
+      }
+      return row;
+    });
     if (!campaign) return reply.code(409).send({ error: 'invalid_state' });
     return { campaign: withStatus(campaign) };
   });

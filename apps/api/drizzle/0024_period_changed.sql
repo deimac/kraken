@@ -1,0 +1,3 @@
+ALTER TABLE "campaign_reviews" DROP CONSTRAINT "campaign_reviews_action_check";--> statement-breakpoint
+ALTER TABLE "campaign_reviews" ADD CONSTRAINT "campaign_reviews_action_check" CHECK ("campaign_reviews"."action" in ('submitted', 'approved', 'changes_requested', 'cancelled', 'created', 'paused', 'resumed', 'payment',
+        'piece_added', 'piece_submitted', 'piece_approved', 'piece_rejected', 'piece_removed', 'period_changed'));

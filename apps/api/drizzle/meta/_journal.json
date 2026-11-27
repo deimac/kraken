@@ -169,6 +169,13 @@
       "when": 1795645459633,
       "tag": "0023_network_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795785631196,
+      "tag": "0024_period_changed",
+      "breakpoints": true
     }
   ]
 }

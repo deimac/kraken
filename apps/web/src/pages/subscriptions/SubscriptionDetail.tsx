@@ -1,11 +1,11 @@
 import {
-  IconAlertCircle, IconArrowLeft, IconCalendar, IconCash, IconChartBar, IconCircleCheckFilled, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
+  IconAlertCircle, IconArrowLeft, IconCalendar, IconCalendarPlus, IconCash, IconChartBar, IconCircleCheckFilled, IconCheck, IconCloudUpload, IconPhoto, IconPlayerPause, IconPlayerPlay,
   IconRosetteDiscountCheck, IconTrash, IconUpload, IconVideo, IconX,
 } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api } from '../../api';
-import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, initials, lastDay, pieceName } from '../../format';
+import { FREQUENCY_LABEL, PIECE_STATUS_LABEL, formatDate, formatPlanPrice, initials, isoDay, lastDay, periodEnd, pieceName, toApiRange } from '../../format';
 import { errorMessage } from '../../messages';
 import type { Campaign, CampaignDetail, Piece, PieceStatus } from '../../types';
 import { Badge, ConfirmDialog, Field, IconButton, Notice } from '../../ui';
@@ -22,6 +22,7 @@ const EVENT_LABEL: Record<string, string> = {
   piece_approved: 'Mídia aprovada',
   piece_rejected: 'Mídia recusada',
   piece_removed: 'Mídia removida',
+  period_changed: 'Período alterado',
   submitted: 'Enviada para aprovação',
   approved: 'Aprovada',
   changes_requested: 'Correção pedida',
@@ -38,7 +39,27 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'rejected', label: 'Recusadas' },
 ];
 
-type Dialog = { kind: 'reject' | 'remove'; piece: Piece } | { kind: 'cancel' } | null;
+type Dialog = { kind: 'reject' | 'remove'; piece: Piece } | { kind: 'cancel' } | { kind: 'period' } | null;
+
+/** A day as YYYY-MM-DD → the next one. */
+function nextDay(day: string): string {
+  const d = new Date(`${day}T00:00:00`);
+  d.setDate(d.getDate() + 1);
+  return isoDay(d);
+}
+
+/** The API stores the period as [first midnight, midnight after the last day): back to inclusive days for the form. */
+function periodDays(c: Pick<Campaign, 'startsAt' | 'endsAt'>): { start: string; end: string } {
+  const end = new Date(c.endsAt);
+  end.setDate(end.getDate() - 1);
+  return { start: isoDay(new Date(c.startsAt)), end: isoDay(end) };
+}
+
+/** History line for a period change: the reason holds the period it had before, as "startsAt/endsAt". */
+function previousPeriod(reason: string | null): string | null {
+  const [startsAt, endsAt] = reason?.split('/') ?? [];
+  return startsAt && endsAt ? `antes: ${formatDate(startsAt)} a ${lastDay(endsAt)}` : null;
+}
 
 /** Where today falls in the subscription period, for the progress bar. */
 function periodInfo(c: Campaign): { progress: number; text: string } {
@@ -76,6 +97,7 @@ export function SubscriptionDetail({ base }: { base: Base }) {
   const [seconds, setSeconds] = useState('10');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [reason, setReason] = useState('');
+  const [days, setDays] = useState({ start: '', end: '' });
   const [filter, setFilter] = useState<Filter>('all');
   const [dragging, setDragging] = useState(false);
 
@@ -191,6 +213,15 @@ export function SubscriptionDetail({ base }: { base: Base }) {
                 onClick={() =>
                   run(() => api(`/api/campaigns/${c.id}/payment`, { method: 'PATCH', body: { paymentStatus: c.paymentStatus === 'paid' ? 'pending' : 'paid' } }))
                 }
+              />
+              <IconButton
+                icon={<IconCalendarPlus size={16} />}
+                label="Alterar período"
+                disabled={busy}
+                onClick={() => {
+                  setDays(periodDays(c));
+                  setDialog({ kind: 'period' });
+                }}
               />
               <IconButton icon={<IconX size={16} />} label="Cancelar assinatura" className="btn btn-danger" disabled={busy} onClick={() => setDialog({ kind: 'cancel' })} />
             </div>
@@ -416,7 +447,9 @@ export function SubscriptionDetail({ base }: { base: Base }) {
               </div>
               <div className="row-sub">
                 {new Date(r.createdAt).toLocaleString('pt-BR')}
-                {r.reason && r.action !== 'payment' ? ` · ${r.reason}` : ''}
+                {r.action === 'period_changed'
+                  ? (previousPeriod(r.reason) ? ` · ${previousPeriod(r.reason)}` : '')
+                  : r.reason && r.action !== 'payment' ? ` · ${r.reason}` : ''}
               </div>
             </div>
           </div>
@@ -456,6 +489,34 @@ export function SubscriptionDetail({ base }: { base: Base }) {
         }}
       >
         {dialog?.kind === 'remove' && `${pieceName(dialog.piece)} sai das TVs e libera a vaga no plano.`}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog?.kind === 'period'}
+        title="Alterar período"
+        confirmLabel="Salvar período"
+        busy={busy || !days.start || !days.end || days.end < days.start}
+        onCancel={closeDialog}
+        onConfirm={() => {
+          const range = toApiRange(days.start, days.end);
+          closeDialog();
+          void run(() => api(`/api/campaigns/${c.id}`, { method: 'PATCH', body: range }), 'Período atualizado.');
+        }}
+      >
+        <div className="form-row">
+          <Field label="Primeiro dia">
+            <input type="date" value={days.start} onChange={(e) => setDays({ ...days, start: e.target.value })} required />
+          </Field>
+          <Field label="Último dia">
+            <input type="date" value={days.end} min={days.start} onChange={(e) => setDays({ ...days, end: e.target.value })} required />
+          </Field>
+        </div>
+        {plan && days.end && (
+          <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => setDays({ ...days, end: periodEnd(nextDay(days.end), plan.periodMonths) })}>
+            <IconCalendarPlus size={16} aria-hidden="true" />
+            Somar {plan.periodMonths === 1 ? '1 mês' : `${plan.periodMonths} meses`}
+          </button>
+        )}
+        {days.end && days.end < days.start && <p className="muted">O último dia precisa ser igual ou posterior ao primeiro.</p>}
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog?.kind === 'cancel'}

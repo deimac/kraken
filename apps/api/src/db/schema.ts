@@ -212,6 +212,7 @@ export type PieceStatus = (typeof PIECE_STATUSES)[number];
 export const REVIEW_ACTIONS = [
   'submitted', 'approved', 'changes_requested', 'cancelled', // legacy campaign flow
   'created', 'paused', 'resumed', 'payment', 'piece_added', 'piece_submitted', 'piece_approved', 'piece_rejected', 'piece_removed',
+  'period_changed',
 ] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
@@ -328,7 +329,7 @@ export const campaignReviews = pgTable(
     check(
       'campaign_reviews_action_check',
       sql`${t.action} in ('submitted', 'approved', 'changes_requested', 'cancelled', 'created', 'paused', 'resumed', 'payment',
-        'piece_added', 'piece_submitted', 'piece_approved', 'piece_rejected', 'piece_removed')`,
+        'piece_added', 'piece_submitted', 'piece_approved', 'piece_rejected', 'piece_removed', 'period_changed')`,
     ),
     index('campaign_reviews_campaign_idx').on(t.campaignId),
   ],

@@ -199,6 +199,20 @@ describe('subscription lifecycle', () => {
     expect((await upload(c.id, s.gerenteA, mp4())).json()).toEqual({ error: 'plan_limit' });
     expect((await req('PATCH', `/api/campaigns/${c.id}`, advCookie, { name: 'x' })).statusCode).toBe(403);
   });
+
+  it('giving more days to an ended subscription puts it back on air and keeps the old period in the history', async () => {
+    const c = await create(s.gerenteA, { name: 'Prorrogar', startsAt: '2025-01-01T03:00:00Z', endsAt: '2025-02-01T03:00:00Z' });
+    expect(c.effectiveStatus).toBe('ended');
+    await req('PATCH', `/api/campaigns/${c.id}`, s.gerenteA, { name: 'Só o nome' });
+    const res = await req('PATCH', `/api/campaigns/${c.id}`, s.gerenteA, { endsAt: '2030-01-01T03:00:00Z' });
+    expect(res.json().campaign).toMatchObject({ effectiveStatus: 'active', endsAt: '2030-01-01T03:00:00.000Z' });
+    const detail = (await req('GET', `/api/campaigns/${c.id}`, s.gerenteA)).json();
+    expect(detail.reviews.map((r: { action: string; reason: string | null }) => [r.action, r.reason])).toEqual([
+      ['created', null],
+      ['period_changed', '2025-01-01T03:00:00.000Z/2025-02-01T03:00:00.000Z'],
+    ]);
+    expect((await req('PATCH', `/api/campaigns/${c.id}`, s.gerenteA, { endsAt: '2024-12-01T03:00:00Z' })).json()).toEqual({ error: 'invalid_period' });
+  });
 });
 
 describe('isolation', () => {

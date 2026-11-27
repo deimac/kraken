@@ -105,6 +105,39 @@ describe('subscription page (partner)', () => {
     expect(calls.find((c) => c.path === '/api/campaigns/c1/payment')!.body).toEqual({ paymentStatus: 'paid' });
   });
 
+  it('changes the period: adds one plan period to the last day and shows the old period in the history', async () => {
+    let saved = false;
+    const calls = mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/campaigns/c1': () =>
+        saved
+          ? detail({
+              campaign: sub({ endsAt: '2027-01-01T03:00:00.000Z' }),
+              reviews: [
+                { action: 'created', reason: null, mediaId: null, createdAt: '2026-11-01T12:00:00Z' },
+                { action: 'period_changed', reason: '2026-11-01T03:00:00.000Z/2026-12-01T03:00:00.000Z', mediaId: null, createdAt: '2026-11-20T12:00:00Z' },
+              ],
+            })
+          : detail(),
+      'PATCH /api/campaigns/c1': () => {
+        saved = true;
+        return { campaign: sub({ endsAt: '2027-01-01T03:00:00.000Z' }) };
+      },
+    });
+    renderAt('/parceiro/assinaturas/c1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Alterar período' }));
+    const dialog = screen.getByRole('dialog');
+    expect((within(dialog).getByLabelText('Primeiro dia') as HTMLInputElement).value).toBe('2026-11-01');
+    expect((within(dialog).getByLabelText('Último dia') as HTMLInputElement).value).toBe('2026-11-30');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Somar 1 mês' }));
+    expect((within(dialog).getByLabelText('Último dia') as HTMLInputElement).value).toBe('2026-12-31');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar período' }));
+    const body = calls.find((c) => c.method === 'PATCH' && c.path === '/api/campaigns/c1')!.body as Record<string, string>;
+    expect(new Date(body.endsAt!).getTime() - new Date(body.startsAt!).getTime()).toBe(61 * 86_400_000);
+    expect(await screen.findByText('Período atualizado.')).toBeTruthy();
+    expect(screen.getByText(/antes: 01\/11\/2026 a 30\/11\/2026/)).toBeTruthy();
+  });
+
   it('uploads several files, reporting each result', async () => {
     let n = 0;
     const calls = mockApi({
