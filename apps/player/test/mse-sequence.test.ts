@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DomScreen } from '../src/dom-screen';
-import { MseSession, mseSupported } from '../src/mse-sequence';
+import { MseSession, mseSupported, splitFragments } from '../src/mse-sequence';
 import { runPlayer, type PlayResult, type Screen } from '../src/player';
 import type { Item, Manifest } from '../src/types';
 
@@ -13,14 +13,23 @@ const AD_SECONDS = 15;
  */
 class FakeSourceBuffer extends EventTarget {
   static lead = 0;
+  /** Seconds each append adds: a whole ad, or one fragment in the piece-by-piece tests. */
+  static perAppend = AD_SECONDS;
   mode = 'segments';
   updating = false;
-  timestampOffset = 0;
+  /** Where the next piece goes: set through timestampOffset, then each piece follows the one before it. */
+  private next = 0;
+  get timestampOffset() {
+    return this.next;
+  }
+  set timestampOffset(v: number) {
+    this.next = v;
+  }
   appended: number[] = [];
   removed: [number, number][] = [];
   fail = false;
-  /** Refuses the next append only, as a full buffer does until something is removed. */
-  failOnce = false;
+  /** Refuses appends while this holds, as a buffer with no room until the playhead has moved on. */
+  full: (() => boolean) | null = null;
   private ranges: [number, number][] = [];
   buffered = this.view();
   private view() {
@@ -28,16 +37,15 @@ class FakeSourceBuffer extends EventTarget {
     return { length: r.length, start: (i: number) => r[i]![0], end: (i: number) => r[i]![1] };
   }
   appendBuffer(bytes: ArrayBuffer) {
-    if (this.fail || this.failOnce) {
-      this.failOnce = false;
-      throw new DOMException('full', 'QuotaExceededError');
-    }
+    if (this.fail) throw new DOMException('broken', 'InvalidStateError');
+    if (this.full?.()) throw new DOMException('full', 'QuotaExceededError');
     this.appended.push(bytes.byteLength);
     this.updating = true;
     queueMicrotask(() => {
       // Chromium sequence mode: frames go at the group start; timestampOffset does NOT become the end.
-      const from = this.timestampOffset + FakeSourceBuffer.lead;
-      const to = this.timestampOffset + AD_SECONDS;
+      const from = this.next + FakeSourceBuffer.lead;
+      const to = this.next + FakeSourceBuffer.perAppend;
+      this.next = to;
       const last = this.ranges.at(-1);
       if (last && from <= last[1]) last[1] = Math.max(last[1], to);
       else this.ranges.push([from, to]);
@@ -48,7 +56,11 @@ class FakeSourceBuffer extends EventTarget {
   }
   remove(start: number, end: number) {
     this.removed.push([start, end]);
-    queueMicrotask(() => this.dispatchEvent(new Event('updateend')));
+    queueMicrotask(() => {
+      this.ranges = this.ranges.filter((r) => r[1] > end).map((r) => [Math.max(r[0], end), r[1]]);
+      this.buffered = this.view();
+      this.dispatchEvent(new Event('updateend'));
+    });
   }
 }
 class FakeMediaSource extends EventTarget {
@@ -63,6 +75,24 @@ class FakeMediaSource extends EventTarget {
   addSourceBuffer() {
     return this.sb;
   }
+}
+
+/** A fragmented MP4 as the server's TV copies are laid out: ftyp, moov, `fragments` × (moof + mdat), mfra. */
+function mp4(fragments: number): ArrayBuffer {
+  const box = (type: string, size: number) => {
+    const b = new Uint8Array(size);
+    new DataView(b.buffer).setUint32(0, size);
+    for (let i = 0; i < 4; i++) b[4 + i] = type.charCodeAt(i);
+    return b;
+  };
+  const boxes = [box('ftyp', 16), box('moov', 16), ...Array.from({ length: fragments }, () => [box('moof', 8), box('mdat', 16)]).flat(), box('mfra', 12)];
+  const out = new Uint8Array(boxes.reduce((n, b) => n + b.byteLength, 0));
+  let offset = 0;
+  for (const b of boxes) {
+    out.set(b, offset);
+    offset += b.byteLength;
+  }
+  return out.buffer;
 }
 
 const tvVideo = (id: string): Item => ({
@@ -82,6 +112,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   FakeSourceBuffer.lead = 0;
+  FakeSourceBuffer.perAppend = AD_SECONDS;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.innerHTML = '';
@@ -100,21 +131,83 @@ describe('MseSession', () => {
     expect(session.segments).toEqual([a, b]);
   });
 
-  it('when the TV memory is full, drops the ads already played and appends again', async () => {
+  it('cuts a fragmented file into init + first fragment, then one piece per fragment, dropping the index', () => {
+    const bytes = mp4(3);
+    const pieces = splitFragments(bytes);
+    expect(pieces.map((p) => p.byteLength)).toEqual([16 + 16 + 24, 24, 24]); // ftyp + moov + (moof + mdat), …; no mfra
+    expect(pieces[1]!.byteOffset).toBe(56);
+    expect(splitFragments(new ArrayBuffer(4))).toHaveLength(1); // not understood: appended whole
+    expect(splitFragments(mp4(1))).toHaveLength(1);
+  });
+
+  it('feeds an ad piece by piece: it can play after the first one and is whole when the last is in', async () => {
+    FakeSourceBuffer.perAppend = 3;
+    const session = new MseSession(document.createElement('video'), CODECS);
+    const a = (await session.append('a', mp4(5), 15))!;
+    expect(a).toMatchObject({ start: 0, end: 15, open: true }); // its end is the expected one for now
+    expect(FakeMediaSource.last.sb.appended).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(FakeMediaSource.last.sb.appended).toHaveLength(5);
+    expect(a).toMatchObject({ start: 0, end: 15, open: false });
+    expect(session.pending).toBe(false);
+  });
+
+  it('keeps only some seconds ahead of the playhead and drops what was shown', async () => {
+    FakeSourceBuffer.perAppend = 3;
     const video = document.createElement('video');
     const session = new MseSession(video, CODECS);
-    await session.append('a', new ArrayBuffer(4));
-    await session.append('b', new ArrayBuffer(4));
-    video.currentTime = 16; // playing b
-    FakeMediaSource.last.sb.failOnce = true;
-    expect(await session.append('c', new ArrayBuffer(4))).toMatchObject({ start: 30, end: 45 });
-    expect(FakeMediaSource.last.sb.removed).toEqual([[0, 15]]);
+    const a = (await session.append('a', mp4(12), 36))!;
+    await new Promise((r) => setTimeout(r, 20));
+    const sb = FakeMediaSource.last.sb;
+    expect(sb.appended).toHaveLength(7); // 21 s ahead: enough for now, whatever the ad's length
+    expect(a.open).toBe(true);
+    video.currentTime = 10;
+    await new Promise((r) => setTimeout(r, 600));
+    expect(sb.appended).toHaveLength(11); // up to 33 s: 23 s ahead of second 10
+    expect(sb.removed).toEqual([[0, 6]]);
+    // The next ad waits its turn behind the one being fed.
+    const b = session.append('b', mp4(2), 6);
+    video.currentTime = 20;
+    expect(await b).toMatchObject({ start: 36, open: true });
+    expect(a).toMatchObject({ end: 36, open: false });
+  });
+
+  it('with no room for a piece, waits for the playhead to move on instead of giving up', async () => {
+    FakeSourceBuffer.perAppend = 3;
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'paused', { value: false });
+    const session = new MseSession(video, CODECS);
+    await session.append('a', mp4(2), 6);
+    await new Promise((r) => setTimeout(r, 20));
+    const sb = FakeMediaSource.last.sb;
+    sb.full = () => video.currentTime < 3;
+    let done = false;
+    const b = session.append('b', mp4(2), 6).then((x) => ((done = true), x));
+    await new Promise((r) => setTimeout(r, 600));
+    expect(done).toBe(false);
     expect(session.usable).toBe(true);
-    // Nothing played yet to drop: the refusal stands.
+    video.currentTime = 4;
+    expect(await b).toMatchObject({ start: 6 });
+
+    // Nothing buffered to play meanwhile: waiting would free nothing, the refusal stands.
     const fresh = new MseSession(document.createElement('video'), CODECS);
-    FakeMediaSource.last.sb.failOnce = true;
-    expect(await fresh.append('a', new ArrayBuffer(4))).toBeNull();
+    FakeMediaSource.last.sb.full = () => true;
+    expect(await fresh.append('a', mp4(2), 6)).toBeNull();
     expect(fresh.lastError).toBe('QuotaExceededError: full'); // shown in the panel's diagnostics
+    expect(fresh.usable).toBe(false);
+  });
+
+  it('a buffer that breaks halfway through an ad ends it where its data ends', async () => {
+    FakeSourceBuffer.perAppend = 3;
+    const video = document.createElement('video');
+    const session = new MseSession(video, CODECS);
+    const a = (await session.append('a', mp4(12), 36))!;
+    await new Promise((r) => setTimeout(r, 20));
+    FakeMediaSource.last.sb.fail = true;
+    const b = session.append('b', mp4(2), 6);
+    video.currentTime = 10;
+    expect(await b).toBeNull();
+    expect(a).toMatchObject({ end: 21, open: false, cut: true });
   });
 
   it('an ad whose video starts late begins where its data begins, not in the hole before it', async () => {
@@ -301,6 +394,7 @@ describe('DomScreen keeps a single video decoder busy at most', () => {
     const a = screen.present(tvVideo('a'));
     await new Promise((r) => setTimeout(r, 700));
     expect(await screen.preload(tvVideo('b'))).toBe(true); // appended, then dropped by a manifest change
+    videos.forEach((v) => (v.currentTime = 12)); // near enough the end of what is buffered for the next ad to go in
     FakeMediaSource.last.sb.fail = true;
     expect(await screen.preload(tvVideo('c'))).toBe(false);
     videos.forEach((v) => (v.currentTime = 15));

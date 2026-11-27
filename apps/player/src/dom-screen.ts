@@ -154,7 +154,9 @@ export class DomScreen implements Screen {
     let bytes: ArrayBuffer | undefined;
     try {
       bytes = await this.downloadTv(item);
-      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes), this.loadTimeoutMs, null);
+      // On a video that is playing, the ad only goes in when the playhead nears the end of what is buffered.
+      const wait = this.loadTimeoutMs + layer.mse!.remainingMs() + 5000;
+      const segment = await withTimeout(layer.mse!.append(item.media.id, bytes, (item.media.durationMs ?? 0) / 1000), wait, null);
       if (!segment) throw new Error(`append refused: ${layer.mse?.lastError || 'timeout'}`.slice(0, 300));
       return segment;
     } catch (err) {
@@ -245,7 +247,8 @@ export class DomScreen implements Screen {
     const layer = this.layers[1 - this.active]!;
     layer.img.removeAttribute('src');
     this.clearCard(layer);
-    if (!layer.mse?.usable) {
+    // A paused buffer is reused, unless an ad dropped halfway is still waiting in it.
+    if (!layer.mse?.usable || layer.mse.pending) {
       this.dropMse(layer);
       layer.mse = new MseSession(layer.video, this.tvCodecs!);
     }
@@ -365,7 +368,7 @@ export class DomScreen implements Screen {
       layer.mse?.skipBefore(segment);
       const t = layer.video.currentTime;
       if (t < segment.start - 0.25 || t > segment.end) layer.video.currentTime = segment.start;
-      if (layer.video.paused) await layer.video.play().catch(() => undefined);
+      if (layer.video.paused) await playRetrying(layer.video).catch(() => undefined);
       return this.watchSegment(layer, segment);
     }
     const previous = this.active;
@@ -431,7 +434,8 @@ export class DomScreen implements Screen {
       let still = 0;
       let trimmed = false;
       const tick = setInterval(() => {
-        if (video.currentTime >= segment.end - 0.12) return finish('completed');
+        // While pieces of the ad are still to come its end is only an estimate: it ends once all of it is in.
+        if (!segment.open && video.currentTime >= segment.end - 0.12) return finish(segment.cut ? 'failed' : 'completed');
         // A hidden page (covered or minimized window) has its video paused by the browser: that is not a stall.
         if (pageHidden()) {
           still = 0;
