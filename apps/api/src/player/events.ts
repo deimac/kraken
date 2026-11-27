@@ -5,7 +5,7 @@ import { requireRole } from '../auth/guard';
 import { TV_COOKIE } from '../auth/plugin';
 import { sessionIdFor } from '../auth/sessions';
 import type { Db } from '../db/client';
-import { sessions, tvEvents } from '../db/schema';
+import { campaigns, media, sessions, tvEvents } from '../db/schema';
 import { parse } from '../http/validation';
 
 const MAX_PER_PARTNER = 100;
@@ -62,13 +62,29 @@ export const tvEventRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
       .select({
         kind: tvEvents.kind, detail: tvEvents.detail, mediaId: tvEvents.mediaId, at: tvEvents.at, userAgent: tvEvents.userAgent,
         tvId: tvEvents.sessionId, tvLabel: sessions.label,
+        mediaName: media.originalName, mediaType: media.mediaType,
+        campaignId: campaigns.id, campaignName: campaigns.name, campaignKind: campaigns.kind, campaignPartnerId: campaigns.partnerId,
       })
       .from(tvEvents)
       .leftJoin(sessions, eq(sessions.id, tvEvents.sessionId))
+      .leftJoin(media, eq(media.id, tvEvents.mediaId))
+      .leftJoin(campaigns, eq(campaigns.id, media.campaignId))
       .where(eq(tvEvents.partnerId, req.user!.partnerId!))
       .orderBy(desc(tvEvents.id))
       .limit(MAX_PER_PARTNER);
-    return { events: rows };
+    // Which media the problem was about, so a single bad file stands out. Kraken's own content (network and
+    // institutional campaigns) is not the partner's: only its kind is told, never its names.
+    const events = rows.map(({ mediaName, mediaType, campaignId, campaignName, campaignKind, campaignPartnerId, ...e }) => {
+      if (!campaignKind) return { ...e, media: null };
+      const own = campaignPartnerId === req.user!.partnerId && (campaignKind === 'commercial' || campaignKind === 'house');
+      return {
+        ...e,
+        media: own
+          ? { name: mediaName, type: mediaType, kind: campaignKind, campaignId, campaignName }
+          : { name: null, type: mediaType, kind: campaignKind, campaignId: null, campaignName: null },
+      };
+    });
+    return { events };
   });
 };
 

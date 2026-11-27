@@ -260,6 +260,30 @@ describe('TV account', () => {
     expect(screen.getByText(/Fire TV/)).toBeTruthy();
   });
 
+  it('names the media of each TV problem and points out the one failing again and again', async () => {
+    const jeep = { name: 'jeep.mp4', type: 'video', kind: 'commercial', campaignId: 'c1', campaignName: 'Loja Fit · Ouro' };
+    const ev = (o: object) => ({ kind: 'mse_error', detail: 'append refused: QuotaExceededError', at: '2026-11-27T18:00:00Z', userAgent: 'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)', tvId: null, tvLabel: null, ...o });
+    mockApi({
+      'GET /api/auth/me': { user: partnerUser },
+      'GET /api/partner': { partner: { id: 'p1', name: 'Ironberg', slug: 'ironberg', transition: 'fade', transitionMs: 600 } },
+      'GET /api/partner/tv-events': {
+        events: [
+          ev({ mediaId: 'm1', media: jeep }),
+          ev({ mediaId: 'm1', media: jeep }),
+          ev({ mediaId: 'm2', media: { name: null, type: 'video', kind: 'network', campaignId: null, campaignName: null } }),
+          ev({ mediaId: 'm3', media: null }),
+        ],
+      },
+    });
+    renderAt('/parceiro/tv');
+    const summary = (await screen.findByText('Mídias com mais problemas:')).parentElement!;
+    expect(within(summary).getByRole('link', { name: 'jeep.mp4 · Loja Fit · Ouro' }).getAttribute('href')).toBe('/parceiro/assinaturas/c1');
+    expect(summary.textContent).toContain('2 registros');
+    expect(screen.getAllByRole('link', { name: 'jeep.mp4 · Loja Fit · Ouro' })).toHaveLength(3);
+    expect(screen.getByText('Conteúdo da rede Kraken')).toBeTruthy();
+    expect(screen.getByText('Mídia que não existe mais')).toBeTruthy();
+  });
+
   it('pages the TV problems ten at a time', async () => {
     const events = Array.from({ length: 12 }, (_, i) => ({
       kind: i === 0 ? 'mse_error' : 'stalled', detail: `evento ${i + 1}`, at: '2026-10-13T12:00:00Z', userAgent: 'Mozilla/5.0 AFTMM Silk/120',

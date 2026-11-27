@@ -426,3 +426,5 @@ a.sub-who-item:focus-visible { outline: 2px solid var(--accent); outline-offset:
 details.card summary { cursor: pointer; font-weight: 600; }
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.tv-issue-summary { margin-bottom: 12px; }
+.tv-issue-summary ul { margin: 4px 0 0; padding-left: 18px; }

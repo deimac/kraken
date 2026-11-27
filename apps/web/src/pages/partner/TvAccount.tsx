@@ -6,7 +6,24 @@ import { errorMessage } from '../../messages';
 import { deviceName, timeAgo } from '../../format';
 import { ConfirmDialog, IconButton, Notice, PageHeader, Pager, Panel } from '../../ui';
 
-interface TvEvent { kind: string; detail?: string | null; at: string; userAgent: string | null; tvId: string | null; tvLabel: string | null }
+interface EventMedia {
+  name: string | null; type: 'image' | 'video' | 'card'; kind: 'commercial' | 'house' | 'network' | 'institutional';
+  campaignId: string | null; campaignName: string | null;
+}
+interface TvEvent {
+  kind: string; detail?: string | null; at: string; userAgent: string | null; tvId: string | null; tvLabel: string | null;
+  mediaId?: string | null; media?: EventMedia | null;
+}
+
+/** Which media a problem was about, as the partner knows it. */
+function mediaLabel(e: TvEvent): string | null {
+  const m = e.media;
+  if (!m) return e.mediaId ? 'Mídia que não existe mais' : null;
+  if (m.kind === 'network') return 'Conteúdo da rede Kraken';
+  if (m.kind === 'institutional') return 'Conteúdo institucional Kraken';
+  const name = m.name ?? (m.type === 'video' ? 'Vídeo' : 'Imagem');
+  return m.kind === 'house' ? `${name} · Minhas Mídias` : `${name} · ${m.campaignName ?? 'assinatura'}`;
+}
 
 const ISSUE_LABEL: Record<string, string> = {
   load_timeout: 'Vídeo não carregou a tempo',
@@ -39,6 +56,15 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
   useEffect(load, [load]);
   const byId = new Map(tvs.map((tv) => [tv.id, tv]));
   const pages = Math.max(1, Math.ceil((events?.length ?? 0) / EVENTS_PAGE));
+  // A single bad file shows up as the same media again and again.
+  const repeated = [...(events ?? []).reduce((acc, e) => {
+    const label = e.mediaId ? mediaLabel(e) : null;
+    if (label) acc.set(e.mediaId!, { id: e.mediaId!, label, link: e.media?.kind === 'commercial' ? e.media.campaignId : null, count: (acc.get(e.mediaId!)?.count ?? 0) + 1 });
+    return acc;
+  }, new Map<string, { id: string; label: string; link: string | null; count: number }>()).values()]
+    .filter((r) => r.count >= 2)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
   const shownPage = Math.min(page, pages);
   return (
     <Panel
@@ -53,6 +79,18 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
         <p className="muted" style={{ margin: 0 }}>Nenhum problema relatado pelas TVs.</p>
       ) : (
         <>
+        {repeated.length > 0 && (
+          <div className="tv-issue-summary">
+            <strong>Mídias com mais problemas:</strong>
+            <ul>
+              {repeated.map((r) => (
+                <li key={r.id}>
+                  {r.link ? <Link to={`/parceiro/assinaturas/${r.link}`}>{r.label}</Link> : r.label} — {r.count} registros
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="list">
           {events.slice((shownPage - 1) * EVENTS_PAGE, shownPage * EVENTS_PAGE).map((e, i) => {
             const tv = e.tvId ? byId.get(e.tvId) : undefined;
@@ -62,6 +100,13 @@ function TvDiagnostics({ tvs }: { tvs: Tv[] }) {
                 <div className="row-icon tv-issue-icon" aria-hidden="true"><IconAlertTriangle size={18} /></div>
                 <div className="row-main">
                   <div>{ISSUE_LABEL[e.kind] ?? e.kind}</div>
+                  {mediaLabel(e) && (
+                    <div className="row-sub">
+                      {e.media?.kind === 'commercial' && e.media.campaignId
+                        ? <Link to={`/parceiro/assinaturas/${e.media.campaignId}`}>{mediaLabel(e)}</Link>
+                        : mediaLabel(e)}
+                    </div>
+                  )}
                   <div className="row-sub">
                     {name}{!e.tvId && ' (desconectada)'} · {new Date(e.at).toLocaleString('pt-BR')}{e.detail ? ` · ${e.detail}` : ''}
                   </div>

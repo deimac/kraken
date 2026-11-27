@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTestApp, seed } from './helpers/app';
+import { createTestApp, multipart, seed } from './helpers/app';
+import { pj } from './helpers/fixtures';
+import { PNG_BYTES } from './helpers/mp4';
 
 let t: Awaited<ReturnType<typeof createTestApp>>;
 let s: Awaited<ReturnType<typeof seed>>;
@@ -28,7 +30,28 @@ describe('TV diagnostics', () => {
     const list = (await t.app.inject({ method: 'GET', url: '/api/partner/tv-events', headers: { cookie: s.gerenteA } })).json();
     expect(list.events.map((e: { kind: string }) => e.kind)).toEqual(['play_rejected', 'load_timeout']);
     expect(list.events[0]).toMatchObject({ detail: 'NotAllowedError', userAgent: expect.stringContaining('Silk') });
+    expect(list.events[1].media).toBeNull(); // media no longer on the server
     expect((await t.app.inject({ method: 'GET', url: '/api/partner/tv-events', headers: { cookie: s.gerenteB } })).json().events).toEqual([]);
+  });
+
+  it('names the media and subscription each problem was about; Kraken content only by its kind', async () => {
+    const inject = (method: 'GET' | 'POST', url: string, payload?: object) =>
+      t.app.inject({ method, url, headers: { cookie: s.gerenteA }, payload });
+    const planId = (await inject('POST', '/api/partner/plans', { name: 'Ouro', frequencyLevel: 'high', maxImages: 1 })).json().plan.id;
+    const advertiserId = (await inject('POST', '/api/partner/advertisers', { name: 'Loja', ...pj() })).json().advertiser.id;
+    const c = (await inject('POST', '/api/campaigns', {
+      advertiserId, planId, name: 'Loja · Ouro', startsAt: '2026-01-01T00:00:00Z', endsAt: '2030-01-01T00:00:00Z',
+    })).json().campaign;
+    const m = multipart({ filename: 'banner.png', contentType: 'image/png', data: PNG_BYTES });
+    const piece = (await t.app.inject({
+      method: 'POST', url: `/api/campaigns/${c.id}/pieces`, headers: { cookie: s.gerenteA, ...m.headers }, payload: m.payload,
+    })).json().piece;
+    await t.app.inject({
+      method: 'POST', url: '/api/player/events', headers: { cookie: tvA },
+      payload: { events: [{ kind: 'image_error', mediaId: piece.id, at: '2026-10-13T13:00:00Z' }] },
+    });
+    const [event] = (await inject('GET', '/api/partner/tv-events')).json().events;
+    expect(event.media).toEqual({ name: 'Imagem 01', type: 'image', kind: 'commercial', campaignId: c.id, campaignName: 'Loja · Ouro' });
   });
 
   it('validates input and requires a TV session', async () => {
