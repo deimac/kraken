@@ -428,3 +428,18 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .tv-issue-summary { margin-bottom: 12px; }
 .tv-issue-summary ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* Admin › Rede */
+.net-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.net-status { display: inline-flex; align-items: center; gap: 4px; }
+.net-status-ok { color: var(--active-fg); }
+.net-status-warn { color: var(--pending-fg); }
+.net-status-error { color: var(--changes-fg); }
+.net-feed { display: grid; gap: 6px; }
+.net-feed .row-sub { overflow-wrap: anywhere; }
+.net-block + .net-block { margin-top: 14px; }
+.net-block-title { font-weight: 600; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.net-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.net-steps li { counter-increment: step; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.net-steps li strong::before { content: counter(step) '. '; color: var(--accent); }
+.net-steps li span { font-size: 13px; color: var(--muted); }

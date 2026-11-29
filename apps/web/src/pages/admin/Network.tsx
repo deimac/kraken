@@ -1,14 +1,24 @@
-import { IconPlayerPause, IconPlayerPlay, IconRefresh, IconWorld } from '@tabler/icons-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  IconAlertTriangle, IconArrowLeft, IconCircleCheck, IconDeviceTv, IconLink, IconPlayerPause, IconPlayerPlay, IconPlugConnected,
+  IconPlus, IconRefresh, IconSettings, IconStack2, IconWorld, IconX,
+} from '@tabler/icons-react';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../../api';
 import { FREQUENCY_LABEL, formatDate, isoDay, lastDay, timeAgo, toApiRange, PIECE_STATUS_LABEL } from '../../format';
 import { errorMessage } from '../../messages';
 import type { FrequencyLevel, NetworkCampaign, NetworkPiece, Partner, SyncResult } from '../../types';
-import { Badge, ConfirmDialog, EmptyState, Field, IconButton, Notice, PageHeader, Panel, SearchInput } from '../../ui';
+import { Badge, ChoiceCards, ConfirmDialog, EmptyState, Field, IconButton, Notice, PageHeader, Panel, SearchInput } from '../../ui';
 
-type Msg = { kind: 'ok' | 'error'; text: string } | null;
+type Msg = { kind: 'ok' | 'error' | 'info'; text: string } | null;
 
+const BASE = '/admin/rede';
 const TYPE_LABEL: Record<NetworkPiece['mediaType'], string> = { card: 'Cartão', image: 'Imagem', video: 'Vídeo' };
+const FREQUENCY_OPTIONS: { value: FrequencyLevel; label: string; hint: string }[] = [
+  { value: 'low', label: 'Baixa', hint: 'Aparece menos que um assinante' },
+  { value: 'medium', label: 'Média', hint: 'Como um assinante' },
+  { value: 'high', label: 'Alta', hint: 'Aparece mais que um assinante' },
+];
 const pieceTitle = (p: NetworkPiece) => p.originalName ?? p.card?.title ?? TYPE_LABEL[p.mediaType];
 const pieceTime = (p: NetworkPiece) => {
   const s = p.displaySeconds ?? (p.durationMs !== null ? Math.round(p.durationMs / 1000) : null);
@@ -19,6 +29,10 @@ const endDay = (endsAt: string) => {
   d.setDate(d.getDate() - 1);
   return isoDay(d);
 };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const syncText = (r: SyncResult) =>
+  `Sincronizado: ${r.created} criadas, ${r.updated} atualizadas, ${r.removed} removidas, ${r.failed} com falha.`;
+const CONTENT_HELP = 'O endereço e a chave vêm do sistema do anunciante. Na Xplore: Configurações › Chaves do site, chave do tipo Feed.';
 
 /** Pieces grouped by block, in the order the API sent them. */
 export function groupBlocks(pieces: NetworkPiece[]): NetworkPiece[][] {
@@ -30,15 +44,44 @@ export function groupBlocks(pieces: NetworkPiece[]): NetworkPiece[][] {
   return [...groups.values()].map((g) => [...g].sort((a, b) => (a.position ?? 0) - (b.position ?? 0)));
 }
 
-function FrequencySelect({ value, onChange }: { value: FrequencyLevel; onChange: (v: FrequencyLevel) => void }) {
+/** One line on where the campaign's content stands. */
+function contentStatus(c: NetworkCampaign): { tone: 'ok' | 'warn' | 'error'; text: string } {
+  const f = c.feed;
+  if (!f) return { tone: 'warn', text: 'Conteúdo não conectado' };
+  if (f.lastStatus === 'error') return { tone: 'error', text: `Erro ao buscar o conteúdo${f.lastError ? `: ${f.lastError}` : ''}` };
+  if (!f.lastSyncAt) return { tone: 'warn', text: 'Conteúdo conectado, ainda não sincronizado' };
+  return { tone: 'ok', text: `${plural(f.itemsCount, 'peça', 'peças')} · sincronizado ${timeAgo(f.lastSyncAt)}` };
+}
+
+function ContentStatus({ campaign }: { campaign: NetworkCampaign }) {
+  const s = contentStatus(campaign);
   return (
-    <Field label="Frequência">
-      <select value={value} onChange={(e) => onChange(e.target.value as FrequencyLevel)}>
-        <option value="low">Baixa</option>
-        <option value="medium">Média</option>
-        <option value="high">Alta</option>
-      </select>
-    </Field>
+    <span className={`net-status net-status-${s.tone}`}>
+      {s.tone === 'ok' ? <IconCircleCheck size={14} aria-hidden="true" /> : <IconAlertTriangle size={14} aria-hidden="true" />}
+      {s.text}
+    </span>
+  );
+}
+
+/** How a network campaign works, in three steps. */
+function HowItWorks() {
+  return (
+    <Panel title="Como funciona" icon={<IconWorld size={20} />}>
+      <ol className="net-steps">
+        <li>
+          <strong>Campanha</strong>
+          <span>Período, frequência e os parceiros cujas TVs passam o conteúdo. O parceiro não vê a campanha.</span>
+        </li>
+        <li>
+          <strong>Conteúdo</strong>
+          <span>O anunciante monta as peças no sistema dele. O Kraken busca pelo endereço e chave de acesso a cada 10 min.</span>
+        </li>
+        <li>
+          <strong>TV</strong>
+          <span>Na vez da campanha, a TV toca um bloco de peças e volta aos anúncios dos assinantes.</span>
+        </li>
+      </ol>
+    </Panel>
   );
 }
 
@@ -69,48 +112,147 @@ function PartnerPicker({ partners, value, onChange }: { partners: Partner[]; val
   );
 }
 
-export function Network() {
+/** Name, period and frequency: the same fields when creating and editing. */
+function CampaignFields(props: {
+  name: string; setName: (v: string) => void; frequency: FrequencyLevel; setFrequency: (v: FrequencyLevel) => void;
+  start: string; setStart: (v: string) => void; end: string; setEnd: (v: string) => void;
+}) {
+  return (
+    <>
+      <Field label="Nome"><input value={props.name} onChange={(e) => props.setName(e.target.value)} required placeholder="Ex.: Xplore Viagens" /></Field>
+      <div className="form-row">
+        <Field label="Início"><input type="date" value={props.start} onChange={(e) => props.setStart(e.target.value)} required /></Field>
+        <Field label="Fim"><input type="date" value={props.end} onChange={(e) => props.setEnd(e.target.value)} required /></Field>
+      </div>
+      <ChoiceCards legend="Frequência" name="frequency" value={props.frequency} options={FREQUENCY_OPTIONS} onChange={props.setFrequency} />
+    </>
+  );
+}
+
+/** Content address, access key and auto-approval: the same fields when creating and when connecting later. */
+function ContentFields(props: {
+  url: string; setUrl: (v: string) => void; feedKey: string; setFeedKey: (v: string) => void;
+  auto: boolean; setAuto: (v: boolean) => void; savedKeyHint?: string; required: boolean;
+}) {
+  return (
+    <>
+      <Field label="Endereço do conteúdo">
+        <input type="url" value={props.url} onChange={(e) => props.setUrl(e.target.value)} required={props.required} placeholder="https://…" />
+      </Field>
+      <Field label="Chave de acesso">
+        <input
+          type="password"
+          autoComplete="off"
+          value={props.feedKey}
+          onChange={(e) => props.setFeedKey(e.target.value)}
+          required={props.required && !props.savedKeyHint}
+          placeholder={props.savedKeyHint ? `Salva ${props.savedKeyHint}; em branco mantém` : ''}
+        />
+      </Field>
+      <label className="check">
+        <input type="checkbox" checked={props.auto} onChange={(e) => props.setAuto(e.target.checked)} />
+        Peças entram nas TVs sem aprovação
+      </label>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ list */
+
+export function NetworkList() {
   const [campaigns, setCampaigns] = useState<NetworkCampaign[] | null>(null);
-  const [partners, setPartners] = useState<Partner[]>([]);
-  const [msg, setMsg] = useState<Msg>(null);
-  const [open, setOpen] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [frequency, setFrequency] = useState<FrequencyLevel>('medium');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api<{ campaigns: NetworkCampaign[] }>('/api/admin/network')
       .then((r) => setCampaigns(r.campaigns))
       .catch((e) => {
         setCampaigns([]);
-        setMsg({ kind: 'error', text: errorMessage(e) });
+        setError(errorMessage(e));
       });
-    api<{ partners: Partner[] }>('/api/admin/partners').then((r) => setPartners(r.partners)).catch((e) => setMsg({ kind: 'error', text: errorMessage(e) }));
   }, []);
 
-  const replace = (c: NetworkCampaign) => setCampaigns((list) => (list ?? []).map((x) => (x.id === c.id ? c : x)));
+  return (
+    <>
+      <PageHeader
+        title="Rede"
+        subtitle="Conteúdo de um anunciante da rede nas TVs dos parceiros escolhidos, entre os anúncios dos assinantes."
+        action={<Link className="btn btn-primary" to={`${BASE}/nova`}><IconPlus size={16} />Nova campanha</Link>}
+      />
+      {error && <Notice kind="error">{error}</Notice>}
+      {campaigns !== null && campaigns.length === 0 ? (
+        <>
+          <Panel title="Campanhas de rede" icon={<IconWorld size={20} />}>
+            <EmptyState icon={<IconWorld size={28} />} title="Nenhuma campanha de rede">
+              Crie uma campanha para o conteúdo de um anunciante passar nas TVs dos parceiros.
+            </EmptyState>
+          </Panel>
+          <HowItWorks />
+        </>
+      ) : (
+        <div className="list">
+          {(campaigns ?? []).map((c) => (
+            <Link className="row" key={c.id} to={`${BASE}/${c.id}`}>
+              <div className="row-icon" aria-hidden="true"><IconWorld size={18} /></div>
+              <div className="row-main">
+                <strong>{c.name}</strong>
+                <div className="row-sub">
+                  {formatDate(c.startsAt)} a {lastDay(c.endsAt)} · frequência {FREQUENCY_LABEL[c.frequencyLevel].toLowerCase()} ·{' '}
+                  {plural(c.partnerIds.length, 'parceiro', 'parceiros')}
+                </div>
+                <div className="row-sub"><ContentStatus campaign={c} /></div>
+              </div>
+              <Badge status={c.effectiveStatus} />
+            </Link>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ new */
+
+export function NetworkNew() {
+  const navigate = useNavigate();
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [name, setName] = useState('');
+  const [frequency, setFrequency] = useState<FrequencyLevel>('medium');
+  const [start, setStart] = useState(isoDay(new Date()));
+  const [end, setEnd] = useState('');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [url, setUrl] = useState('');
+  const [feedKey, setFeedKey] = useState('');
+  const [auto, setAuto] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<{ partners: Partner[] }>('/api/admin/partners').then((r) => setPartners(r.partners)).catch((e) => setMsg({ kind: 'error', text: errorMessage(e) }));
+  }, []);
 
   async function create(e: FormEvent) {
     e.preventDefault();
     if (end < start) return setMsg({ kind: 'error', text: 'A data de término precisa ser igual ou posterior à de início.' });
+    if (chosen.length === 0) return setMsg({ kind: 'error', text: 'Escolha pelo menos um parceiro.' });
+    if (url.trim() && !feedKey.trim()) return setMsg({ kind: 'error', text: 'Informe a chave de acesso do conteúdo.' });
     setBusy(true);
+    let id: string | null = null;
     try {
       const r = await api<{ campaign: NetworkCampaign }>('/api/admin/network', {
         method: 'POST',
         body: { name, frequencyLevel: frequency, ...toApiRange(start, end), partnerIds: chosen },
       });
-      setCampaigns((list) => [r.campaign, ...(list ?? [])]);
-      setOpen(r.campaign.id);
-      setName('');
-      setStart('');
-      setEnd('');
-      setChosen([]);
-      setMsg({ kind: 'ok', text: 'Campanha criada. Configure o feed para trazer as peças.' });
+      id = r.campaign.id;
+      if (url.trim()) {
+        await api(`/api/admin/network/${id}/feed`, { method: 'PUT', body: { url: url.trim(), key: feedKey.trim(), autoApprove: auto } });
+        await api(`/api/admin/network/${id}/feed/sync`, { method: 'POST' });
+      }
+      navigate(`${BASE}/${id}`);
     } catch (err) {
-      setMsg({ kind: 'error', text: errorMessage(err) });
+      // Once the campaign exists, its page shows what is still missing.
+      if (id) navigate(`${BASE}/${id}`);
+      else setMsg({ kind: 'error', text: errorMessage(err) });
     } finally {
       setBusy(false);
     }
@@ -118,255 +260,219 @@ export function Network() {
 
   return (
     <>
-      <PageHeader title="Rede" subtitle="Conteúdo da rede que passa nas TVs dos parceiros escolhidos, sem aparecer para eles." />
+      <Link className="back-link" to={BASE}><IconArrowLeft size={16} />Rede</Link>
+      <PageHeader title="Nova campanha de rede" />
       {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
-      <Panel title="Campanhas de rede" icon={<IconWorld size={20} />}>
-        {campaigns !== null && campaigns.length === 0 ? (
-          <EmptyState icon={<IconWorld size={28} />} title="Nenhuma campanha de rede">
-            Conteúdo da rede que passa nas TVs dos parceiros escolhidos, sem aparecer para eles.
-          </EmptyState>
-        ) : (
-          <div className="list">
-            {(campaigns ?? []).map((c) => (
-              <div key={c.id}>
-                <div
-                  className="row"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={open === c.id}
-                  aria-label={`Abrir ${c.name}`}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => setOpen(open === c.id ? null : c.id)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setOpen(open === c.id ? null : c.id))}
-                >
-                  <div className="row-main">
-                    <div>{c.name}</div>
-                    <div className="row-sub">
-                      {formatDate(c.startsAt)} a {lastDay(c.endsAt)} · frequência {FREQUENCY_LABEL[c.frequencyLevel].toLowerCase()} ·{' '}
-                      {c.partnerIds.length} {c.partnerIds.length === 1 ? 'parceiro' : 'parceiros'}
-                    </div>
-                    <div className="row-sub">
-                      {c.feed === null
-                        ? 'Sem feed'
-                        : c.feed.lastStatus === 'error'
-                          ? `Feed com erro${c.feed.lastSyncAt ? ` · ${timeAgo(c.feed.lastSyncAt)}` : ''}${c.feed.lastError ? `: ${c.feed.lastError}` : ''}`
-                          : c.feed.lastSyncAt
-                            ? `Feed sincronizado ${timeAgo(c.feed.lastSyncAt)} · ${c.feed.itemsCount} ${c.feed.itemsCount === 1 ? 'peça' : 'peças'}`
-                            : 'Feed ainda não sincronizado'}
-                    </div>
-                  </div>
-                  <Badge status={c.effectiveStatus} />
-                </div>
-                {open === c.id && (
-                  <NetworkEditor
-                    campaign={c}
-                    partners={partners}
-                    onChange={replace}
-                    onMsg={setMsg}
-                  />
-                )}
-              </div>
-            ))}
+      <form className="form form-wide" onSubmit={create}>
+        <Panel title="1. Campanha" icon={<IconSettings size={20} />}>
+          <div className="form">
+            <CampaignFields {...{ name, setName, frequency, setFrequency, start, setStart, end, setEnd }} />
           </div>
-        )}
-      </Panel>
-      <Panel title="Nova campanha de rede">
-        <form className="form" onSubmit={create}>
-          <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} required /></Field>
-          <FrequencySelect value={frequency} onChange={setFrequency} />
-          <div className="form-row">
-            <Field label="Início"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} required /></Field>
-            <Field label="Fim"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required /></Field>
-          </div>
+        </Panel>
+        <Panel title="2. Onde passa" description="As TVs desses parceiros passam o conteúdo. Eles não veem a campanha." icon={<IconDeviceTv size={20} />}>
           <PartnerPicker partners={partners} value={chosen} onChange={setChosen} />
-          <div><button className="btn btn-primary" type="submit" disabled={busy}>Criar campanha</button></div>
-        </form>
-      </Panel>
+        </Panel>
+        <Panel title="3. Conteúdo" description={`${CONTENT_HELP} Pode conectar depois.`} icon={<IconPlugConnected size={20} />}>
+          <div className="form">
+            <ContentFields {...{ url, setUrl, feedKey, setFeedKey, auto, setAuto }} required={false} />
+          </div>
+        </Panel>
+        <div className="actions">
+          <button className="btn btn-primary" type="submit" disabled={busy}>Criar campanha</button>
+          <Link className="btn" to={BASE}>Cancelar</Link>
+        </div>
+      </form>
     </>
   );
 }
 
-function NetworkEditor({ campaign, partners, onChange, onMsg }: {
-  campaign: NetworkCampaign; partners: Partner[]; onChange: (c: NetworkCampaign) => void; onMsg: (m: Msg) => void;
-}) {
-  const c = campaign;
-  const [name, setName] = useState(c.name);
-  const [frequency, setFrequency] = useState(c.frequencyLevel);
-  const [start, setStart] = useState(isoDay(new Date(c.startsAt)));
-  const [end, setEnd] = useState(endDay(c.endsAt));
-  const [ids, setIds] = useState(c.partnerIds);
+/* ------------------------------------------------------------------ detail */
+
+type Call = (path: string, method: string, body?: unknown) => Promise<{ campaign: NetworkCampaign; result?: SyncResult } | null>;
+
+export function NetworkDetail() {
+  const { id } = useParams();
+  const [campaign, setCampaign] = useState<NetworkCampaign | null | undefined>(undefined);
+  const [partners, setPartners] = useState<Partner[]>([]);
+  const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const closed = c.status === 'cancelled';
 
-  async function call(path: string, method: string, body?: unknown) {
+  useEffect(() => {
+    api<{ campaigns: NetworkCampaign[] }>('/api/admin/network')
+      .then((r) => setCampaign(r.campaigns.find((c) => c.id === id) ?? null))
+      .catch((e) => {
+        setCampaign(null);
+        setMsg({ kind: 'error', text: errorMessage(e) });
+      });
+    api<{ partners: Partner[] }>('/api/admin/partners').then((r) => setPartners(r.partners)).catch((e) => setMsg({ kind: 'error', text: errorMessage(e) }));
+  }, [id]);
+
+  const call: Call = async (path, method, body) => {
     setBusy(true);
     try {
-      const r = await api<{ campaign: NetworkCampaign; result?: SyncResult }>(`/api/admin/network/${c.id}${path}`, { method, body });
-      onChange(r.campaign);
+      const r = await api<{ campaign: NetworkCampaign; result?: SyncResult }>(`/api/admin/network/${id}${path}`, { method, body });
+      setCampaign(r.campaign);
       return r;
     } catch (err) {
-      onMsg({ kind: 'error', text: errorMessage(err) });
+      setMsg({ kind: 'error', text: errorMessage(err) });
       return null;
     } finally {
       setBusy(false);
     }
+  };
+
+  if (campaign === undefined) return null;
+  if (campaign === null) {
+    return (
+      <>
+        <Link className="back-link" to={BASE}><IconArrowLeft size={16} />Rede</Link>
+        {msg ? <Notice kind={msg.kind}>{msg.text}</Notice> : <EmptyState title="Campanha não encontrada" />}
+      </>
+    );
   }
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    if (end < start) return onMsg({ kind: 'error', text: 'A data de término precisa ser igual ou posterior à de início.' });
-    const r = await call('', 'PATCH', { name, frequencyLevel: frequency, ...toApiRange(start, end), partnerIds: ids });
-    if (r) onMsg({ kind: 'ok', text: 'Alterações salvas.' });
-  }
-
-  async function cancel() {
-    await call('/cancel', 'POST');
-    setCancelling(false);
-  }
+  const c = campaign;
+  const closed = c.status === 'cancelled';
+  const names = partners.filter((p) => c.partnerIds.includes(p.id)).map((p) => p.name);
 
   return (
-    <section className="card" aria-label={`Campanha ${c.name}`} style={{ margin: 12 }}>
-      <form className="form" onSubmit={save}>
-        <Field label="Nome"><input value={name} onChange={(e) => setName(e.target.value)} required disabled={closed} /></Field>
-        <FrequencySelect value={frequency} onChange={setFrequency} />
-        <div className="form-row">
-          <Field label="Início"><input type="date" value={start} onChange={(e) => setStart(e.target.value)} required disabled={closed} /></Field>
-          <Field label="Fim"><input type="date" value={end} onChange={(e) => setEnd(e.target.value)} required disabled={closed} /></Field>
-        </div>
-        <PartnerPicker partners={partners} value={ids} onChange={setIds} />
+    <>
+      <div className="net-top">
+        <Link className="back-link" to={BASE}><IconArrowLeft size={16} />Rede</Link>
         {!closed && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" type="submit" disabled={busy}>Salvar</button>
+          <div className="actions">
             {c.status === 'active' && <IconButton icon={<IconPlayerPause size={16} />} label="Pausar" disabled={busy} onClick={() => call('/pause', 'POST')} />}
-            {c.status === 'paused' && <IconButton icon={<IconPlayerPlay size={16} />} label="Retomar" disabled={busy} onClick={() => call('/resume', 'POST')} />}
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setCancelling(true)}>Encerrar</button>
+            {c.status === 'paused' && <IconButton icon={<IconPlayerPlay size={16} />} label="Retomar" className="btn btn-primary" disabled={busy} onClick={() => call('/resume', 'POST')} />}
+            <IconButton icon={<IconX size={16} />} label="Encerrar" className="btn btn-danger" disabled={busy} onClick={() => setCancelling(true)} />
           </div>
         )}
-      </form>
-      {!closed && <FeedSection campaign={c} call={call} onMsg={onMsg} />}
-      <PiecesSection campaign={c} call={call} />
+      </div>
+      <PageHeader
+        title={c.name}
+        subtitle={
+          <>
+            {formatDate(c.startsAt)} a {lastDay(c.endsAt)} · frequência {FREQUENCY_LABEL[c.frequencyLevel].toLowerCase()} ·{' '}
+            {names.length ? names.join(', ') : plural(c.partnerIds.length, 'parceiro', 'parceiros')}
+          </>
+        }
+        action={<Badge status={c.effectiveStatus} />}
+      />
+      {msg && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {!closed && <ContentPanel campaign={c} call={call} busy={busy} onMsg={setMsg} />}
+      <PiecesPanel campaign={c} call={call} />
+      {!closed && <SettingsPanel key={c.id} campaign={c} partners={partners} call={call} busy={busy} onMsg={setMsg} />}
       <ConfirmDialog
         open={cancelling}
         title={`Encerrar ${c.name}?`}
         confirmLabel="Encerrar campanha"
         danger
         busy={busy}
-        onConfirm={cancel}
+        onConfirm={async () => {
+          await call('/cancel', 'POST');
+          setCancelling(false);
+        }}
         onCancel={() => setCancelling(false)}
       >
         A campanha sai da rotação das TVs e não pode ser retomada.
       </ConfirmDialog>
-    </section>
+    </>
   );
 }
 
-type Call = (path: string, method: string, body?: unknown) => Promise<{ campaign: NetworkCampaign; result?: SyncResult } | null>;
-
-function FeedSection({ campaign: c, call, onMsg }: { campaign: NetworkCampaign; call: Call; onMsg: (m: Msg) => void }) {
+function ContentPanel({ campaign: c, call, busy, onMsg }: { campaign: NetworkCampaign; call: Call; busy: boolean; onMsg: (m: Msg) => void }) {
   const feed = c.feed;
+  const [editing, setEditing] = useState(!feed);
   const [url, setUrl] = useState(feed?.url ?? '');
-  const [key, setKey] = useState('');
+  const [feedKey, setFeedKey] = useState('');
   const [auto, setAuto] = useState(feed?.autoApprove ?? true);
-  const [result, setResult] = useState<SyncResult | null>(null);
   const [removing, setRemoving] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  async function run<T>(fn: () => Promise<T>) {
-    setBusy(true);
-    try {
-      return await fn();
-    } finally {
-      setBusy(false);
-    }
+  async function sync() {
+    const r = await call('/feed/sync', 'POST');
+    if (r?.result) onMsg({ kind: r.result.failed > 0 ? 'info' : 'ok', text: syncText(r.result) });
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const r = await call('/feed', 'PUT', { url: url.trim(), ...(feedKey.trim() ? { key: feedKey.trim() } : {}), autoApprove: auto });
+    if (!r) return;
+    setFeedKey('');
+    setEditing(false);
+    await sync();
   }
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    return run(async () => {
-      const r = await call('/feed', 'PUT', { url, ...(key ? { key } : {}), autoApprove: auto });
-      if (r) {
-        setKey('');
-        onMsg({ kind: 'ok', text: 'Feed salvo.' });
-      }
-    });
-  };
-  const sync = () =>
-    run(async () => {
-      const r = await call('/feed/sync', 'POST');
-      if (r?.result) setResult(r.result);
-    });
-  const remove = () =>
-    run(async () => {
-      const r = await call('/feed', 'DELETE');
-      setRemoving(false);
-      if (r) {
-        setUrl('');
-        setKey('');
-        setAuto(true);
-        setResult(null);
-      }
-    });
-
+  const showForm = editing || !feed;
   return (
-    <div style={{ marginTop: 20 }}>
-      <h2>Feed</h2>
-      <form className="form" onSubmit={save}>
-        <Field label="Endereço do feed"><input type="url" value={url} onChange={(e) => setUrl(e.target.value)} required /></Field>
-        <Field label={feed ? 'Nova chave (opcional)' : 'Chave'}>
-          <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} required={!feed} />
-        </Field>
-        {feed && <div className="row-sub">Chave salva {feed.keyHint}</div>}
-        <label className="check">
-          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-          Aprovar peças automaticamente
-        </label>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" type="submit" disabled={busy}>Salvar feed</button>
-          {feed && <IconButton icon={<IconRefresh size={16} />} label="Sincronizar agora" disabled={busy} onClick={sync} />}
-          {feed && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRemoving(true)}>Remover feed</button>}
-        </div>
-      </form>
-      {feed && (
-        <div style={{ marginTop: 12 }}>
-          <div className="row-sub">
-            {feed.lastSyncAt ? `Último sync ${timeAgo(feed.lastSyncAt)}` : 'Ainda não sincronizado'}
-            {feed.lastStatus === 'ok' && ' · ok'}
+    <Panel
+      title="Conteúdo"
+      description={showForm ? CONTENT_HELP : 'O Kraken busca o conteúdo a cada 10 min: peças novas e alteradas entram, as que saem somem das TVs.'}
+      icon={<IconPlugConnected size={20} />}
+      action={
+        showForm ? undefined : (
+          <div className="actions">
+            <IconButton icon={<IconRefresh size={16} />} label="Sincronizar agora" className="btn btn-primary" disabled={busy} onClick={sync} />
+            <IconButton icon={<IconLink size={16} />} label="Alterar conexão" disabled={busy} onClick={() => setEditing(true)} />
           </div>
-          {feed.lastStatus === 'error' && <Notice kind="error">{feed.lastError ?? 'Falha ao sincronizar o feed.'}</Notice>}
-          {result && (
-            <Notice kind={result.failed > 0 ? 'info' : 'ok'}>
-              Sincronizado: {result.created} criadas, {result.updated} atualizadas, {result.removed} removidas, {result.failed} com falha.
-            </Notice>
-          )}
+        )
+      }
+    >
+      {showForm ? (
+        <form className="form" onSubmit={save}>
+          {!feed && <Notice kind="info">Sem conteúdo conectado, a campanha não tem o que passar nas TVs.</Notice>}
+          <ContentFields {...{ url, setUrl, feedKey, setFeedKey, auto, setAuto }} savedKeyHint={feed?.keyHint} required />
+          <div className="actions">
+            <button className="btn btn-primary" type="submit" disabled={busy}>{feed ? 'Salvar e sincronizar' : 'Conectar e sincronizar'}</button>
+            {feed && <button type="button" className="btn" disabled={busy} onClick={() => setEditing(false)}>Cancelar</button>}
+            {feed && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRemoving(true)}>Desconectar</button>}
+          </div>
+        </form>
+      ) : (
+        <div className="net-feed">
+          <ContentStatus campaign={c} />
+          <div className="row-sub">
+            {feed.url} · chave {feed.keyHint} · {feed.autoApprove ? 'peças entram sem aprovação' : 'peças aguardam aprovação'}
+          </div>
         </div>
       )}
       <ConfirmDialog
         open={removing}
-        title="Remover o feed?"
-        confirmLabel="Remover feed"
+        title="Desconectar o conteúdo?"
+        confirmLabel="Desconectar"
         danger
         busy={busy}
-        onConfirm={remove}
+        onConfirm={async () => {
+          const r = await call('/feed', 'DELETE');
+          setRemoving(false);
+          if (r) {
+            setUrl('');
+            setFeedKey('');
+            setAuto(true);
+            setEditing(true);
+          }
+        }}
         onCancel={() => setRemoving(false)}
       >
-        As peças vindas do feed saem da rotação das TVs.
+        As peças vindas desse conteúdo saem das TVs.
       </ConfirmDialog>
-    </div>
+    </Panel>
   );
 }
 
-function PiecesSection({ campaign: c, call }: { campaign: NetworkCampaign; call: Call }) {
+function PiecesPanel({ campaign: c, call }: { campaign: NetworkCampaign; call: Call }) {
   const blocks = useMemo(() => groupBlocks(c.pieces), [c.pieces]);
-  if (blocks.length === 0) return null;
   return (
-    <div style={{ marginTop: 20 }}>
-      <h2>Peças do feed</h2>
-      <p className="row-sub">Editadas na origem do feed.</p>
-      {blocks.map((block, i) => (
-        <div key={block[0]!.blockKey ?? block[0]!.id} role="group" aria-label={`Bloco ${i + 1}`} style={{ marginTop: 12 }}>
-          <strong>Bloco {i + 1}</strong>
-          <div className="list">
+    <Panel
+      title="Peças nas TVs"
+      description="Na vez da campanha, a TV toca um bloco inteiro; na vez seguinte, o próximo. As peças são editadas no sistema do anunciante."
+      icon={<IconStack2 size={20} />}
+    >
+      {blocks.length === 0 ? (
+        <EmptyState icon={<IconStack2 size={28} />} title="Nenhuma peça">
+          {c.feed ? 'Monte um bloco no sistema do anunciante e sincronize.' : 'Conecte o conteúdo para trazer as peças.'}
+        </EmptyState>
+      ) : (
+        blocks.map((block, i) => (
+          <BlockGroup key={block[0]!.blockKey ?? block[0]!.id} label={`Bloco ${i + 1}`}>
             {block.map((p) => (
               <div className="row" key={p.id}>
                 <div className="row-main">
@@ -382,9 +488,46 @@ function PiecesSection({ campaign: c, call }: { campaign: NetworkCampaign; call:
                 )}
               </div>
             ))}
-          </div>
-        </div>
-      ))}
+          </BlockGroup>
+        ))
+      )}
+    </Panel>
+  );
+}
+
+function BlockGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="net-block">
+      <div className="net-block-title">{label}</div>
+      <div className="list">{children}</div>
     </div>
+  );
+}
+
+function SettingsPanel({ campaign: c, partners, call, busy, onMsg }: {
+  campaign: NetworkCampaign; partners: Partner[]; call: Call; busy: boolean; onMsg: (m: Msg) => void;
+}) {
+  const [name, setName] = useState(c.name);
+  const [frequency, setFrequency] = useState(c.frequencyLevel);
+  const [start, setStart] = useState(isoDay(new Date(c.startsAt)));
+  const [end, setEnd] = useState(endDay(c.endsAt));
+  const [ids, setIds] = useState(c.partnerIds);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (end < start) return onMsg({ kind: 'error', text: 'A data de término precisa ser igual ou posterior à de início.' });
+    if (ids.length === 0) return onMsg({ kind: 'error', text: 'Escolha pelo menos um parceiro.' });
+    const r = await call('', 'PATCH', { name, frequencyLevel: frequency, ...toApiRange(start, end), partnerIds: ids });
+    if (r) onMsg({ kind: 'ok', text: 'Alterações salvas.' });
+  }
+
+  return (
+    <Panel title="Campanha e parceiros" icon={<IconSettings size={20} />}>
+      <form className="form form-wide" onSubmit={save}>
+        <CampaignFields {...{ name, setName, frequency, setFrequency, start, setStart, end, setEnd }} />
+        <PartnerPicker partners={partners} value={ids} onChange={setIds} />
+        <div><button className="btn btn-primary" type="submit" disabled={busy}>Salvar alterações</button></div>
+      </form>
+    </Panel>
   );
 }
