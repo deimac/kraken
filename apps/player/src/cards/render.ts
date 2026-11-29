@@ -82,12 +82,20 @@ function price(card: CardData): HTMLElement | null {
 
 function qr(card: CardData, caption: string | null): HTMLElement | null {
   if (!filled(card.qrUrl)) return null;
-  const svg = qrSvg(card.qrUrl);
-  if (!svg) return null;
-  // A WhatsApp QR gets the WhatsApp color and icon on its caption.
+  // A WhatsApp QR gets the WhatsApp logo in the middle (high error correction) and on its caption.
   const whatsapp = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(card.qrUrl);
+  const svg = qrSvg(card.qrUrl, whatsapp ? 'H' : 'M');
+  if (!svg) return null;
   const box = node('div', whatsapp ? 'card-qr card-qr-whatsapp' : 'card-qr');
-  box.append(svg);
+  if (whatsapp) {
+    const code = node('div', 'card-qr-code');
+    const logo = node('span', 'card-qr-logo');
+    append(logo, icon('whatsapp'));
+    code.append(svg, logo);
+    box.append(code);
+  } else {
+    box.append(svg);
+  }
   if (filled(caption)) {
     const label = node('div', 'card-qr-caption');
     append(label, whatsapp ? icon('whatsapp') : null, node('span', '', caption));

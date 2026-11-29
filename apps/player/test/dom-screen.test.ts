@@ -338,6 +338,7 @@ describe('DomScreen with video', () => {
       expect(qr.classList.contains('card-qr-whatsapp')).toBe(true);
       expect(qr.querySelector('.card-qr-caption')!.textContent).toBe('Fale no WhatsApp');
       expect(qr.querySelector('.card-qr-caption .card-icon svg')).not.toBeNull();
+      expect(qr.querySelector('.card-qr-code .card-qr-logo .card-icon svg')).not.toBeNull();
     });
 
     it('renders a property with its heading', async () => {

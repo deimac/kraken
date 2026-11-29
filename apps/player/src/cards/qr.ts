@@ -3,11 +3,14 @@ import { encode } from 'uqr';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MARGIN = 2;
 
-/** A QR Code for `text` as an SVG: black modules on white with a quiet margin, so any camera reads it. */
-export function qrSvg(text: string): SVGSVGElement | null {
+/**
+ * A QR Code for `text` as an SVG: black modules on white with a quiet margin, so any camera reads it.
+ * `ecc: 'H'` survives about 30% of the code covered, for a logo in the middle.
+ */
+export function qrSvg(text: string, ecc: 'M' | 'H' = 'M'): SVGSVGElement | null {
   let data: boolean[][];
   try {
-    data = encode(text, { ecc: 'M', border: 0 }).data;
+    data = encode(text, { ecc, border: 0 }).data;
   } catch {
     return null; // too long to encode
   }
