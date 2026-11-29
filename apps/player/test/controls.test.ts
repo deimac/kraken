@@ -42,23 +42,23 @@ describe('controls', () => {
     expect(logout).toHaveBeenCalled();
   });
 
-  it('hides the mouse pointer in full screen once it stops moving', () => {
+  it('hides the mouse pointer once it stops moving, also without the Fullscreen API', () => {
     vi.useFakeTimers();
     const root = document.body.appendChild(document.createElement('div'));
     mountControls(root, { setMuted: vi.fn(), logout: vi.fn() });
     const html = document.documentElement;
-    document.dispatchEvent(new MouseEvent('mousemove'));
-    vi.advanceTimersByTime(3000);
-    expect(html.classList.contains('cursor-idle')).toBe(false);
-    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => html });
     try {
-      document.dispatchEvent(new Event('fullscreenchange'));
+      expect(document.fullscreenElement ?? null).toBeNull();
       vi.advanceTimersByTime(3000);
       expect(html.classList.contains('cursor-idle')).toBe(true);
+      expect(root.querySelector('.cursor-shield')).not.toBeNull();
       document.dispatchEvent(new MouseEvent('mousemove'));
       expect(html.classList.contains('cursor-idle')).toBe(false);
+      vi.advanceTimersByTime(2999);
+      expect(html.classList.contains('cursor-idle')).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(html.classList.contains('cursor-idle')).toBe(true);
     } finally {
-      delete (document as { fullscreenElement?: unknown }).fullscreenElement;
       html.classList.remove('cursor-idle');
     }
   });

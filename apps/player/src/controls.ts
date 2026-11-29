@@ -50,16 +50,21 @@ export function mountControls(root: HTMLElement, deps: { setMuted(muted: boolean
   document.addEventListener('click', (e) => {
     if (!bar.contains(e.target as Node)) show();
   });
-  // In full screen the mouse pointer hides once it stops moving, and comes back on the next move.
+  // The mouse pointer hides once it stops moving and comes back on the next move. It does not wait for the
+  // Fullscreen API: a TV in kiosk mode or with the browser's own full screen (F11) never reports one. Over the
+  // YouTube iframe the page's CSS has no effect, so a transparent shield covers the screen while the pointer is idle.
   const html = document.documentElement;
+  const shield = document.createElement('div');
+  shield.className = 'cursor-shield';
+  root.appendChild(shield);
   let cursorTimer: ReturnType<typeof setTimeout> | undefined;
   const wakeCursor = () => {
     html.classList.remove('cursor-idle');
     clearTimeout(cursorTimer);
-    if (document.fullscreenElement) cursorTimer = setTimeout(() => html.classList.add('cursor-idle'), CURSOR_IDLE_MS);
+    cursorTimer = setTimeout(() => html.classList.add('cursor-idle'), CURSOR_IDLE_MS);
   };
   document.addEventListener('mousemove', wakeCursor);
-  document.addEventListener('fullscreenchange', wakeCursor);
+  wakeCursor();
   // The wake lock is released when the page is hidden; take it again on return.
   document.addEventListener('visibilitychange', () => {
     if (wakeLockRequested && document.visibilityState === 'visible') requestWakeLock();

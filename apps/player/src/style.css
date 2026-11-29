@@ -32,3 +32,6 @@ h1 { font-size: 40px; font-weight: 600; margin: 0; }
 .youtube iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
 .hidden { display: none !important; }
 .cursor-idle, .cursor-idle * { cursor: none !important; }
+/* Above the YouTube iframe and the waiting screen, below the controls; only while the pointer is idle. */
+.cursor-shield { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; }
+.cursor-idle .cursor-shield { display: block; }
