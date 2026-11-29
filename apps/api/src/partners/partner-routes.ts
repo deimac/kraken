@@ -49,7 +49,7 @@ const Playlists = z
   .strict();
 
 // partnerId always comes from the session, never from the request.
-export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db }) => {
+export const partnerRoutes: FastifyPluginAsync<{ db: Db; playerHost?: string }> = async (app, { db, playerHost }) => {
   app.addHook('preHandler', requireRole('partner_user'));
 
   const playerOf = async (partnerId: string) =>
@@ -57,7 +57,8 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db }> = async (app, { db })
 
   app.get('/api/partner', async (req) => {
     const [row] = await db.select().from(partners).where(eq(partners.id, req.user!.partnerId!));
-    return { partner: visiblePartner(row!) };
+    // Where the TVs open the player (PLAYER_HOST); null: the panel's own address.
+    return { partner: visiblePartner(row!), playerOrigin: playerHost ? `https://${playerHost}` : null };
   });
 
   /**

@@ -195,6 +195,8 @@ export function TvAccount() {
   const [revoking, setRevoking] = useState(false);
   const closeRevoke = useCallback(() => setRevoking(false), []);
   const [tvs, setTvs] = useState<Tv[] | null>(null);
+  // Address the TVs open (PLAYER_HOST, e.g. play.krakenads.com.br); until the API says, the panel's own.
+  const [tvOrigin, setTvOrigin] = useState(window.location.origin);
   const [disconnecting, setDisconnecting] = useState<Tv | null>(null);
   const closeDisconnect = useCallback(() => setDisconnecting(null), []);
   const loadTvs = useCallback(() => {
@@ -203,8 +205,9 @@ export function TvAccount() {
   useEffect(loadTvs, [loadTvs]);
 
   useEffect(() => {
-    api<{ partner: PartnerTv }>('/api/partner')
+    api<{ partner: PartnerTv; playerOrigin?: string | null }>('/api/partner')
       .then((r) => {
+        if (r.playerOrigin) setTvOrigin(r.playerOrigin);
         setCodeSet(Boolean(r.partner.tvCodeSet));
         setSlug(r.partner.slug);
         setOpen(Boolean(r.partner.playerOpen));
@@ -230,7 +233,7 @@ export function TvAccount() {
     setMsg(null);
     try {
       const r = await api<{ code: string; path: string; expiresAt: string }>('/api/partner/player-code', { method: 'POST' });
-      setCode({ code: r.code, link: `${window.location.origin}${r.path}`, expiresAt: r.expiresAt });
+      setCode({ code: r.code, link: `${tvOrigin}${r.path}`, expiresAt: r.expiresAt });
       setCodeSet(true);
     } catch (err) {
       setMsg({ kind: 'error', text: errorMessage(err) });
@@ -304,19 +307,19 @@ export function TvAccount() {
         </label>
         {open && slug && (
           <div className="tv-code-link" style={{ marginTop: 8 }}>
-            <code>{`${window.location.origin}/player/${slug}`}</code>
-            <button className="btn" type="button" onClick={() => copy(`${window.location.origin}/player/${slug}`)}>Copiar endereço</button>
+            <code>{`${tvOrigin}/player/${slug}`}</code>
+            <button className="btn" type="button" onClick={() => copy(`${tvOrigin}/player/${slug}`)}>Copiar endereço</button>
           </div>
         )}
         <p className="muted">
-          Se este for o único estabelecimento com acesso direto, basta abrir <strong>{window.location.origin}/player</strong>.
+          Se este for o único estabelecimento com acesso direto, basta abrir <strong>{tvOrigin}/player</strong>.
           Prático para testes e para digitar com o controle remoto. Enquanto estiver ligado, qualquer pessoa com o endereço pode
           abrir o player deste estabelecimento; desligue quando terminar de configurar as TVs.
         </p>
       </Panel>
       <Panel title="Conectar uma TV com código" description="O jeito seguro de conectar: um código de uso único." icon={<IconKey size={18} />}>
         <p style={{ marginTop: 0 }}>
-          Na TV, abra o navegador no link de acesso — ou abra <strong>{window.location.origin}/player</strong> e digite o código.
+          Na TV, abra o navegador no link de acesso — ou abra <strong>{tvOrigin}/player</strong> e digite o código.
           Não é preciso usuário nem senha.
         </p>
         {code ? (

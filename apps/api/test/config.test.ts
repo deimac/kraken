@@ -21,6 +21,7 @@ describe('loadConfig', () => {
       minFreeDiskMb: 2048,
       uploadsPerHour: 30,
       publicUrl: null,
+      playerHost: undefined,
       mail: null,
       instagram: null,
     });
@@ -39,8 +40,13 @@ describe('loadConfig', () => {
       version: '1.2.3', logLevel: 'debug', databaseUrl: 'postgres://x',
       cookieSecure: true, adminEmail: 'a@b.com', adminPassword: 'secret-pass-123', adminResetPassword: true,
       mediaDir: '/data/media', maxImageMb: 5, maxVideoMb: 100,
-      minFreeDiskMb: 1024, uploadsPerHour: 10, publicUrl: null, mail: null, instagram: null,
+      minFreeDiskMb: 1024, uploadsPerHour: 10, publicUrl: null, playerHost: undefined, mail: null, instagram: null,
     });
+  });
+
+  it('reads PLAYER_HOST as a lowercase host name', () => {
+    expect(loadConfig({ PLAYER_HOST: 'Play.Example.com' }).playerHost).toBe('play.example.com');
+    expect(() => loadConfig({ PLAYER_HOST: 'https://play.example.com' })).toThrow(/PLAYER_HOST/);
   });
 
   it('only disables secure cookies when COOKIE_SECURE is exactly false', () => {

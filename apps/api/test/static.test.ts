@@ -81,3 +81,43 @@ describe('api-only mode (no static dirs)', () => {
     await bare.close();
   });
 });
+
+describe('player host (PLAYER_HOST)', () => {
+  let hosted: FastifyInstance;
+
+  beforeAll(async () => {
+    hosted = await buildApp({ version: 't', webDir: join(root, 'web'), playerDir: join(root, 'player'), playerHost: 'play.example.com' });
+  });
+
+  afterAll(async () => {
+    await hosted.close();
+  });
+
+  const onHost = (url: string, host: string) => hosted.inject({ method: 'GET', url, headers: { host } });
+
+  it('sends the root and the panel pages of the player host to /player/', async () => {
+    for (const url of ['/', '/login', '/parceiro/campanhas', '/assets/app.js']) {
+      const res = await onHost(url, 'play.example.com');
+      expect(res.statusCode, url).toBe(302);
+      expect(res.headers.location, url).toBe('/player/');
+    }
+  });
+
+  it('matches the host without its port and in any case', async () => {
+    const res = await onHost('/', 'PLAY.example.com:443');
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe('/player/');
+  });
+
+  it('serves the player and the API on the player host', async () => {
+    expect((await onHost('/player/', 'play.example.com')).body).toContain('PLAYER-INDEX');
+    expect((await onHost('/player/loja-centro', 'play.example.com')).body).toContain('PLAYER-INDEX');
+    expect((await onHost('/api/health', 'play.example.com')).json()).toEqual({ status: 'ok', version: 't' });
+  });
+
+  it('leaves the other hosts on the panel', async () => {
+    const res = await onHost('/', 'app.example.com');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('WEB-INDEX');
+  });
+});

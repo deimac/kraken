@@ -3,8 +3,18 @@ import type { FastifyInstance } from 'fastify';
 
 export async function registerStatic(
   app: FastifyInstance,
-  { webDir, playerDir }: { webDir?: string; playerDir?: string },
+  { webDir, playerDir, playerHost }: { webDir?: string; playerDir?: string; playerHost?: string },
 ): Promise<void> {
+  // The TV address (e.g. play.krakenads.com.br) only shows the player: its root and the panel pages go to /player/.
+  if (playerDir && playerHost) {
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.hostname.toLowerCase() !== playerHost) return;
+      const path = req.url.split('?')[0] ?? '';
+      if (path === '/api' || path.startsWith('/api/') || path === '/player' || path.startsWith('/player/')) return;
+      return reply.redirect('/player/', 302);
+    });
+  }
+
   // Only the first registration may decorate reply.sendFile.
   let decorated = false;
   for (const [root, prefix] of [[playerDir, '/player/'], [webDir, '/']] as const) {

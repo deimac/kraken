@@ -18,6 +18,7 @@ export async function createTestApp(
     ffmpeg?: string;
     instagram?: InstagramConfig | null;
     fetch?: typeof fetch;
+    playerHost?: string;
   } = {},
 ) {
   const { db, close: closeDb } = await createTestDb();
@@ -31,6 +32,7 @@ export async function createTestApp(
     ffmpeg: opts.ffmpeg,
     instagram: opts.instagram,
     fetch: opts.fetch,
+    playerHost: opts.playerHost,
     uploadLimits: {
       maxImageBytes: opts.maxImageBytes ?? 1024 * 1024,
       maxVideoBytes: opts.maxVideoBytes ?? 4 * 1024 * 1024,

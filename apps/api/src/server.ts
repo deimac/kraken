@@ -23,6 +23,7 @@ const app = await buildApp({
   logger: loggerOptions(config.logLevel),
   webDir: config.webDir,
   playerDir: config.playerDir,
+  playerHost: config.playerHost,
   db: database.db,
   cookieSecure: config.cookieSecure,
   storage,

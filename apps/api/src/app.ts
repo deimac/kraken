@@ -33,6 +33,8 @@ export interface AppOptions {
   logger?: FastifyServerOptions['logger'];
   webDir?: string;
   playerDir?: string;
+  /** Host name whose pages all go to the player (see static.ts). */
+  playerHost?: string;
   db?: Db;
   cookieSecure?: boolean;
   storage?: LocalStorage;
@@ -76,7 +78,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(passwordResetRoutes, { db: opts.db, mailer, publicUrl: opts.publicUrl ?? null });
     await app.register(adminPartnerRoutes, { db: opts.db });
     await app.register(krakenPlanRoutes, { db: opts.db });
-    await app.register(partnerRoutes, { db: opts.db });
+    await app.register(partnerRoutes, { db: opts.db, playerHost: opts.playerHost });
     await app.register(catalogRoutes, { db: opts.db });
     await app.register(publicRoutes, { db: opts.db, cookieSecure: opts.cookieSecure ?? false });
     await app.register(dashboardRoutes, { db: opts.db });
@@ -101,6 +103,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     await app.register(networkRoutes, { db: opts.db, sync });
     if (opts.storage) await app.register(mediaRoutes, { db: opts.db, storage: opts.storage });
   }
-  await registerStatic(app, { webDir: opts.webDir, playerDir: opts.playerDir });
+  await registerStatic(app, { webDir: opts.webDir, playerDir: opts.playerDir, playerHost: opts.playerHost });
   return app;
 }

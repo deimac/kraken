@@ -33,6 +33,8 @@ export interface Config {
   uploadsPerHour: number;
   /** Public address of Kraken (PUBLIC_URL), without a trailing slash: links in e-mails and OAuth callbacks. */
   publicUrl: string | null;
+  /** Host name of the TV address (PLAYER_HOST, e.g. play.krakenads.com.br): there, everything but /api and /player goes to /player/. */
+  playerHost?: string;
   /** Outgoing e-mail: null when SMTP_HOST and MAIL_LOG are not set (password recovery is then unavailable). */
   mail: MailConfig | null;
   /** Instagram integration: null when none of its variables is set. */
@@ -57,6 +59,14 @@ function loadPublicUrl(env: NodeJS.ProcessEnv): string | null {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`Invalid PUBLIC_URL: ${env.PUBLIC_URL}`);
   return url.href.replace(/\/+$/, '');
+}
+
+function loadPlayerHost(env: NodeJS.ProcessEnv): string | undefined {
+  const raw = env.PLAYER_HOST;
+  if (!raw) return undefined;
+  // A bare host name: a scheme, port or path would never match the request host.
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(raw)) throw new Error(`Invalid PLAYER_HOST (host name only, e.g. play.example.com): ${raw}`);
+  return raw.toLowerCase();
 }
 
 // SMTP_HOST turns sending on; MAIL_LOG=true (development) writes the messages to the log instead.
@@ -128,6 +138,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     minFreeDiskMb: positiveNumber(env, 'MIN_FREE_DISK_MB', 2048),
     uploadsPerHour: positiveNumber(env, 'UPLOADS_PER_HOUR', 30),
     publicUrl,
+    playerHost: loadPlayerHost(env),
     mail: loadMail(env, publicUrl),
     instagram: loadInstagram(env, publicUrl),
   };
