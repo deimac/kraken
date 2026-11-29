@@ -51,9 +51,7 @@
 /* QR Code and footer, only when the feed sends them (the advertiser's own TV shows none on these cards). */
 .card-qr { position: absolute; right: 5vw; bottom: 6vh; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; padding: 1.4vh; background: #fff; border-radius: 1.2rem; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45); }
 .card-qr-svg { display: block; width: clamp(11rem, 26vh, 19rem); height: clamp(11rem, 26vh, 19rem); background: #fff; }
-.card-qr-caption { display: flex; align-items: center; justify-content: center; gap: 0.5vw; width: 100%; padding: 0.8vh 1vw; border-radius: 0.7rem; background: #0f172a; color: #fff; font-size: clamp(1rem, 1.6vw, 1.5rem); font-weight: 700; text-align: center; }
-.card-qr-caption .card-icon { width: clamp(1.2rem, 1.8vw, 1.7rem); height: clamp(1.2rem, 1.8vw, 1.7rem); }
-.card-qr-whatsapp .card-qr-caption { background: #25d366; color: #052e16; }
+.card-qr-caption { width: 100%; padding: 0.8vh 1vw; border-radius: 0.7rem; background: #0f172a; color: #fff; font-size: clamp(1rem, 1.6vw, 1.5rem); font-weight: 700; text-align: center; }
 /* WhatsApp logo in the middle of the code: about 22% of its width (the code uses high error correction). */
 .card-qr-code { position: relative; line-height: 0; }
 .card-qr-logo { position: absolute; top: 50%; left: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%; background: #25d366; color: #fff; box-shadow: 0 0 0 0.35rem #fff; }

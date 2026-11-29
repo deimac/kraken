@@ -82,7 +82,7 @@ function price(card: CardData): HTMLElement | null {
 
 function qr(card: CardData, caption: string | null): HTMLElement | null {
   if (!filled(card.qrUrl)) return null;
-  // A WhatsApp QR gets the WhatsApp logo in the middle (high error correction) and on its caption.
+  // A WhatsApp QR gets the WhatsApp logo in the middle (high error correction).
   const whatsapp = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(card.qrUrl);
   const svg = qrSvg(card.qrUrl, whatsapp ? 'H' : 'M');
   if (!svg) return null;
@@ -96,11 +96,7 @@ function qr(card: CardData, caption: string | null): HTMLElement | null {
   } else {
     box.append(svg);
   }
-  if (filled(caption)) {
-    const label = node('div', 'card-qr-caption');
-    append(label, whatsapp ? icon('whatsapp') : null, node('span', '', caption));
-    box.append(label);
-  }
+  if (filled(caption)) box.append(node('div', 'card-qr-caption', caption));
   return box;
 }
 

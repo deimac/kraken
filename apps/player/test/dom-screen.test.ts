@@ -328,16 +328,16 @@ describe('DomScreen with video', () => {
       expect(card.querySelector('.card-qr, .card-footer')).toBeNull();
     });
 
-    it('gives a WhatsApp QR the WhatsApp caption', async () => {
+    it('puts the WhatsApp logo only in the middle of a WhatsApp QR', async () => {
       const { root, screen } = setup();
-      const item = cardItem(cardData({ qrUrl: 'https://wa.me/5511999990000?text=Ol%C3%A1', qrLabel: 'Fale no WhatsApp', footer: null }));
+      const item = cardItem(cardData({ qrUrl: 'https://wa.me/5511999990000?text=Ol%C3%A1', footer: null }));
       await screen.preload(item);
       void screen.present(item);
       await vi.advanceTimersByTimeAsync(0);
       const qr = shown(root).querySelector('.card-qr')!;
       expect(qr.classList.contains('card-qr-whatsapp')).toBe(true);
-      expect(qr.querySelector('.card-qr-caption')!.textContent).toBe('Fale no WhatsApp');
-      expect(qr.querySelector('.card-qr-caption .card-icon svg')).not.toBeNull();
+      expect(qr.querySelector('.card-qr-caption')!.textContent).toBe('Aponte a câmera');
+      expect(qr.querySelector('.card-qr-caption .card-icon')).toBeNull();
       expect(qr.querySelector('.card-qr-code .card-qr-logo .card-icon svg')).not.toBeNull();
     });
 
