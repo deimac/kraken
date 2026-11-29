@@ -32,7 +32,25 @@ const endDay = (endsAt: string) => {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const syncText = (r: SyncResult) =>
   `Sincronizado: ${r.created} criadas, ${r.updated} atualizadas, ${r.removed} removidas, ${r.failed} com falha.`;
-const CONTENT_HELP = 'O endereço e a chave vêm do sistema do anunciante. Na Xplore: Configurações › Chaves do site, chave do tipo Feed.';
+const CONTENT_HELP = 'O link vem do sistema do anunciante. Na Xplore: Configurações › Chaves do site › Nova chave do tipo Feed, campo Link para o Kraken.';
+
+/**
+ * A connection link is the feed address with the access key after "#" (`…/feed#chave=…`). The part after "#" is
+ * never sent when the address is opened; Kraken splits the key out and sends it in the x-feed-key header.
+ */
+export function parseConnectionLink(text: string): { url: string; key: string | null } | null {
+  let u: URL;
+  try {
+    u = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const hash = new URLSearchParams(u.hash.slice(1));
+  const key = hash.get('chave') ?? hash.get('key');
+  u.hash = '';
+  return { url: u.toString(), key: key?.trim() || null };
+}
 
 /** Pieces grouped by block, in the order the API sent them. */
 export function groupBlocks(pieces: NetworkPiece[]): NetworkPiece[][] {
@@ -129,24 +147,20 @@ function CampaignFields(props: {
   );
 }
 
-/** Content address, access key and auto-approval: the same fields when creating and when connecting later. */
-function ContentFields(props: {
-  url: string; setUrl: (v: string) => void; feedKey: string; setFeedKey: (v: string) => void;
-  auto: boolean; setAuto: (v: boolean) => void; savedKeyHint?: string; required: boolean;
-}) {
+/** Connection link and auto-approval: the same fields when creating and when connecting later. */
+function ContentFields(props: { link: string; setLink: (v: string) => void; auto: boolean; setAuto: (v: boolean) => void; required: boolean }) {
   return (
     <>
-      <Field label="Endereço do conteúdo">
-        <input type="url" value={props.url} onChange={(e) => props.setUrl(e.target.value)} required={props.required} placeholder="https://…" />
-      </Field>
-      <Field label="Chave de acesso">
+      <Field label="Link de conexão">
         <input
-          type="password"
+          type="text"
+          inputMode="url"
           autoComplete="off"
-          value={props.feedKey}
-          onChange={(e) => props.setFeedKey(e.target.value)}
-          required={props.required && !props.savedKeyHint}
-          placeholder={props.savedKeyHint ? `Salva ${props.savedKeyHint}; em branco mantém` : ''}
+          spellCheck={false}
+          value={props.link}
+          onChange={(e) => props.setLink(e.target.value)}
+          required={props.required}
+          placeholder="https://…#chave=…"
         />
       </Field>
       <label className="check">
@@ -155,6 +169,14 @@ function ContentFields(props: {
       </label>
     </>
   );
+}
+
+/** Reads the link for the API; a link without key keeps the saved one, when there is one. */
+function readLink(link: string, hasSavedKey: boolean): { url: string; key?: string } | { error: string } {
+  const parsed = parseConnectionLink(link);
+  if (!parsed) return { error: 'Link de conexão inválido. Cole o link completo, começando com https://.' };
+  if (!parsed.key && !hasSavedKey) return { error: 'O link não tem a chave (a parte depois de #chave=). Copie o Link para o Kraken completo.' };
+  return parsed.key ? { url: parsed.url, key: parsed.key } : { url: parsed.url };
 }
 
 /* ------------------------------------------------------------------ list */
@@ -222,8 +244,7 @@ export function NetworkNew() {
   const [start, setStart] = useState(isoDay(new Date()));
   const [end, setEnd] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
-  const [url, setUrl] = useState('');
-  const [feedKey, setFeedKey] = useState('');
+  const [link, setLink] = useState('');
   const [auto, setAuto] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -235,7 +256,8 @@ export function NetworkNew() {
     e.preventDefault();
     if (end < start) return setMsg({ kind: 'error', text: 'A data de término precisa ser igual ou posterior à de início.' });
     if (chosen.length === 0) return setMsg({ kind: 'error', text: 'Escolha pelo menos um parceiro.' });
-    if (url.trim() && !feedKey.trim()) return setMsg({ kind: 'error', text: 'Informe a chave de acesso do conteúdo.' });
+    const content = link.trim() ? readLink(link, false) : null;
+    if (content && 'error' in content) return setMsg({ kind: 'error', text: content.error });
     setBusy(true);
     let id: string | null = null;
     try {
@@ -244,8 +266,8 @@ export function NetworkNew() {
         body: { name, frequencyLevel: frequency, ...toApiRange(start, end), partnerIds: chosen },
       });
       id = r.campaign.id;
-      if (url.trim()) {
-        await api(`/api/admin/network/${id}/feed`, { method: 'PUT', body: { url: url.trim(), key: feedKey.trim(), autoApprove: auto } });
+      if (content) {
+        await api(`/api/admin/network/${id}/feed`, { method: 'PUT', body: { ...content, autoApprove: auto } });
         await api(`/api/admin/network/${id}/feed/sync`, { method: 'POST' });
       }
       navigate(`${BASE}/${id}`);
@@ -274,7 +296,7 @@ export function NetworkNew() {
         </Panel>
         <Panel title="3. Conteúdo" description={`${CONTENT_HELP} Pode conectar depois.`} icon={<IconPlugConnected size={20} />}>
           <div className="form">
-            <ContentFields {...{ url, setUrl, feedKey, setFeedKey, auto, setAuto }} required={false} />
+            <ContentFields {...{ link, setLink, auto, setAuto }} required={false} />
           </div>
         </Panel>
         <div className="actions">
@@ -383,8 +405,7 @@ export function NetworkDetail() {
 function ContentPanel({ campaign: c, call, busy, onMsg }: { campaign: NetworkCampaign; call: Call; busy: boolean; onMsg: (m: Msg) => void }) {
   const feed = c.feed;
   const [editing, setEditing] = useState(!feed);
-  const [url, setUrl] = useState(feed?.url ?? '');
-  const [feedKey, setFeedKey] = useState('');
+  const [link, setLink] = useState('');
   const [auto, setAuto] = useState(feed?.autoApprove ?? true);
   const [removing, setRemoving] = useState(false);
 
@@ -394,9 +415,11 @@ function ContentPanel({ campaign: c, call, busy, onMsg }: { campaign: NetworkCam
   }
   async function save(e: FormEvent) {
     e.preventDefault();
-    const r = await call('/feed', 'PUT', { url: url.trim(), ...(feedKey.trim() ? { key: feedKey.trim() } : {}), autoApprove: auto });
+    const content = !link.trim() && feed ? { url: feed.url } : readLink(link, !!feed);
+    if ('error' in content) return onMsg({ kind: 'error', text: content.error });
+    const r = await call('/feed', 'PUT', { ...content, autoApprove: auto });
     if (!r) return;
-    setFeedKey('');
+    setLink('');
     setEditing(false);
     await sync();
   }
@@ -419,7 +442,8 @@ function ContentPanel({ campaign: c, call, busy, onMsg }: { campaign: NetworkCam
       {showForm ? (
         <form className="form" onSubmit={save}>
           {!feed && <Notice kind="info">Sem conteúdo conectado, a campanha não tem o que passar nas TVs.</Notice>}
-          <ContentFields {...{ url, setUrl, feedKey, setFeedKey, auto, setAuto }} savedKeyHint={feed?.keyHint} required />
+          {feed && <div className="row-sub">Conectado a {feed.url} · chave {feed.keyHint}. Para trocar, cole um link novo.</div>}
+          <ContentFields {...{ link, setLink, auto, setAuto }} required={!feed} />
           <div className="actions">
             <button className="btn btn-primary" type="submit" disabled={busy}>{feed ? 'Salvar e sincronizar' : 'Conectar e sincronizar'}</button>
             {feed && <button type="button" className="btn" disabled={busy} onClick={() => setEditing(false)}>Cancelar</button>}
@@ -444,8 +468,7 @@ function ContentPanel({ campaign: c, call, busy, onMsg }: { campaign: NetworkCam
           const r = await call('/feed', 'DELETE');
           setRemoving(false);
           if (r) {
-            setUrl('');
-            setFeedKey('');
+            setLink('');
             setAuto(true);
             setEditing(true);
           }

@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { parseConnectionLink } from '../src/pages/admin/Network';
 import type { NetworkCampaign } from '../src/types';
 import { mockApi } from './mock-api';
 import { adminUser, renderAt } from './render';
@@ -56,8 +57,7 @@ describe('admin network', () => {
     await userEvent.type(screen.getByLabelText('Início'), '2026-11-01');
     await userEvent.type(screen.getByLabelText('Fim'), '2026-11-30');
     await userEvent.click(await screen.findByLabelText('Ironberg'));
-    await userEvent.type(screen.getByLabelText('Endereço do conteúdo'), 'https://feed.example.com/x');
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'segredo-a1b2');
+    await userEvent.type(screen.getByLabelText('Link de conexão'), 'https://feed.example.com/x#chave=segredo-a1b2');
     await userEvent.click(screen.getByRole('button', { name: 'Criar campanha' }));
     const post = calls.find((c) => c.method === 'POST' && c.path === '/api/admin/network')!.body as Record<string, unknown>;
     expect(post).toMatchObject({ name: 'Ofertas da rede', frequencyLevel: 'medium', partnerIds: ['p1'] });
@@ -97,8 +97,7 @@ describe('admin network', () => {
     });
     renderAt('/admin/rede/n1');
     expect(await screen.findByText(/Sem conteúdo conectado/)).toBeTruthy();
-    await userEvent.type(screen.getByLabelText('Endereço do conteúdo'), 'https://feed.example.com/x');
-    await userEvent.type(screen.getByLabelText('Chave de acesso'), 'segredo-a1b2');
+    await userEvent.type(screen.getByLabelText('Link de conexão'), 'https://feed.example.com/x#chave=segredo-a1b2');
     await userEvent.click(screen.getByRole('button', { name: 'Conectar e sincronizar' }));
     expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ url: 'https://feed.example.com/x', key: 'segredo-a1b2', autoApprove: true });
     expect(await screen.findByText(/3 criadas, 1 atualizadas, 2 removidas, 0 com falha/)).toBeTruthy();
@@ -120,5 +119,24 @@ describe('admin network', () => {
     await userEvent.click(within(block2).getByRole('button', { name: 'Aprovar Peça b' }));
     expect(calls.some((c) => c.path === '/api/admin/network/n1/pieces/b/approve')).toBe(true);
     expect(await screen.findAllByText('Aprovada')).toHaveLength(2);
+  });
+
+  it('asks for the key when the link has none', async () => {
+    const calls = mockApi({ ...base, ...list([campaign]) });
+    renderAt('/admin/rede/n1');
+    await userEvent.type(await screen.findByLabelText('Link de conexão'), 'https://feed.example.com/x');
+    await userEvent.click(screen.getByRole('button', { name: 'Conectar e sincronizar' }));
+    expect(await screen.findByText(/O link não tem a chave/)).toBeTruthy();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+});
+
+describe('parseConnectionLink', () => {
+  it('splits the key after # from the address', () => {
+    expect(parseConnectionLink(' https://a.co/f/feed#chave=abc%20d ')).toEqual({ url: 'https://a.co/f/feed', key: 'abc d' });
+    expect(parseConnectionLink('https://a.co/feed#key=xyz')).toEqual({ url: 'https://a.co/feed', key: 'xyz' });
+    expect(parseConnectionLink('https://a.co/feed')).toEqual({ url: 'https://a.co/feed', key: null });
+    expect(parseConnectionLink('ftp://a.co/feed#chave=x')).toBeNull();
+    expect(parseConnectionLink('não é link')).toBeNull();
   });
 });
