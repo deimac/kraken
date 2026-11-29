@@ -63,7 +63,14 @@ export function mountControls(root: HTMLElement, deps: { setMuted(muted: boolean
     clearTimeout(cursorTimer);
     cursorTimer = setTimeout(() => html.classList.add('cursor-idle'), CURSOR_IDLE_MS);
   };
-  document.addEventListener('mousemove', wakeCursor);
+  // Chromium-based TV browsers (Samsung) send a mousemove when the content under a still pointer changes, as when a
+  // new ad comes on: only a move to another position wakes the pointer.
+  let last: { x: number; y: number } | undefined;
+  document.addEventListener('mousemove', (e) => {
+    if (last && last.x === e.screenX && last.y === e.screenY) return;
+    last = { x: e.screenX, y: e.screenY };
+    wakeCursor();
+  });
   wakeCursor();
   // The wake lock is released when the page is hidden; take it again on return.
   document.addEventListener('visibilitychange', () => {

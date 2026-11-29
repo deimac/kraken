@@ -62,4 +62,23 @@ describe('controls', () => {
       html.classList.remove('cursor-idle');
     }
   });
+
+  it('keeps the pointer hidden when the browser reports a move without moving it (content changed under it)', () => {
+    vi.useFakeTimers();
+    const root = document.body.appendChild(document.createElement('div'));
+    mountControls(root, { setMuted: vi.fn(), logout: vi.fn() });
+    const html = document.documentElement;
+    const move = (x: number, y: number) => document.dispatchEvent(new MouseEvent('mousemove', { screenX: x, screenY: y }));
+    try {
+      move(100, 200);
+      vi.advanceTimersByTime(3000);
+      expect(html.classList.contains('cursor-idle')).toBe(true);
+      move(100, 200);
+      expect(html.classList.contains('cursor-idle')).toBe(true);
+      move(101, 200);
+      expect(html.classList.contains('cursor-idle')).toBe(false);
+    } finally {
+      html.classList.remove('cursor-idle');
+    }
+  });
 });
