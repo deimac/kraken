@@ -1,10 +1,16 @@
-import type { CardData } from '../types';
+import type { CardData, CardIcon, CardIconText } from '../types';
+import { ICONS, SCREEN_ICON } from './icons';
 import { qrSvg } from './qr';
 import './cards.css';
 
+/*
+ * The card layouts follow the advertiser's own TV (Xplore's store TV): a full-screen photo with an info panel at the
+ * bottom left (offer, property), a photo with a caption (slide) and a contact screen with logo, contact rows and QR.
+ */
+
 function node(tag: string, cls: string, text?: string | null): HTMLElement {
   const el = document.createElement(tag);
-  el.className = cls;
+  if (cls) el.className = cls;
   // The feed's texts come from outside: always textContent, never HTML.
   if (text) el.textContent = text;
   return el;
@@ -12,64 +18,146 @@ function node(tag: string, cls: string, text?: string | null): HTMLElement {
 
 const filled = (s: string | null | undefined): s is string => !!s && s.trim() !== '';
 
-function qrBlock(card: CardData, caption: string): HTMLElement | null {
-  if (!filled(card.qrUrl)) return null;
-  const svg = qrSvg(card.qrUrl);
-  if (!svg) return null;
-  const box = node('div', 'card-qr');
-  box.append(svg, node('div', 'card-qr-caption', caption));
-  return box;
+/** Icons are Kraken's own fixed SVGs; feed text never reaches innerHTML. */
+function icon(name: CardIcon | null | undefined): HTMLElement | null {
+  if (!name || !ICONS[name]) return null;
+  const span = node('span', 'card-icon');
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = ICONS[name];
+  return span;
 }
 
-function lines(card: CardData): HTMLElement | null {
-  const list = card.lines.filter(filled);
-  if (list.length === 0) return null;
-  const box = node('div', 'card-lines');
-  for (const l of list) box.append(node('p', 'card-line', l));
-  return box;
+function iconRow(cls: string, item: CardIconText): HTMLElement {
+  const row = node('div', cls);
+  const i = icon(item.icon);
+  if (i) row.append(i);
+  row.append(node('span', '', item.text));
+  return row;
+}
+
+function append(parent: HTMLElement, ...children: (HTMLElement | null)[]): void {
+  for (const c of children) if (c) parent.append(c);
+}
+
+function photo(imageUrl: string | null): HTMLElement[] {
+  if (!imageUrl) return [];
+  const bg = node('div', 'card-photo');
+  bg.style.backgroundImage = `url(${JSON.stringify(imageUrl)})`;
+  return [bg, node('div', 'card-shade')];
+}
+
+function badges(card: CardData): HTMLElement | null {
+  const list = (card.badges?.length ? card.badges : [card.badge]).filter(filled);
+  if (!list.length) return null;
+  const row = node('div', 'card-badges');
+  for (const b of list) row.append(node('span', 'card-badge', b));
+  return row;
+}
+
+/** Highlighted rows; cards without them show their plain lines the same way. */
+function facts(card: CardData): HTMLElement[] {
+  const list: CardIconText[] = card.facts?.length ? card.facts : card.lines.filter(filled).map((text) => ({ icon: null, text }));
+  return list.filter((f) => filled(f.text)).map((f) => iconRow('card-fact', f));
+}
+
+function meta(card: CardData): HTMLElement | null {
+  const list = (card.meta ?? []).filter((m) => filled(m.text));
+  if (!list.length) return filled(card.subtitle) ? node('p', 'card-subtitle', card.subtitle) : null;
+  const row = node('div', 'card-meta');
+  list.forEach((m, i) => {
+    if (i > 0) row.append(node('span', 'card-meta-divider', '·'));
+    row.append(iconRow('card-meta-item', m));
+  });
+  return row;
 }
 
 function price(card: CardData): HTMLElement | null {
   if (!card.price || !filled(card.price.value)) return null;
   const box = node('div', 'card-price');
-  if (filled(card.price.label)) box.append(node('span', 'card-price-label', card.price.label));
-  box.append(node('span', 'card-price-value', card.price.value));
-  if (filled(card.price.installments)) box.append(node('span', 'card-price-installments', card.price.installments));
+  if (filled(card.price.label)) box.append(node('div', 'card-price-label', card.price.label));
+  box.append(node('div', 'card-price-value', card.price.value));
+  if (filled(card.price.installments)) box.append(node('div', 'card-price-installments', card.price.installments));
   return box;
 }
 
-function append(parent: HTMLElement, child: HTMLElement | null): void {
-  if (child) parent.append(child);
+function qr(card: CardData, caption: string | null): HTMLElement | null {
+  if (!filled(card.qrUrl)) return null;
+  const svg = qrSvg(card.qrUrl);
+  if (!svg) return null;
+  const box = node('div', 'card-qr');
+  box.append(svg);
+  if (filled(caption)) box.append(node('div', 'card-qr-caption', caption));
+  return box;
 }
 
-/** Draws the card into `el` (replacing its content). `imageUrl`: offer's background photo or contact's logo. */
+function panelCard(el: HTMLElement, card: CardData, imageUrl: string | null, top: (HTMLElement | null)[], note: HTMLElement | null): void {
+  append(el, ...photo(imageUrl), ...top);
+  if (filled(card.corner)) el.append(node('div', 'card-corner', card.corner));
+  const panel = node('div', 'card-panel');
+  panel.append(node('h2', 'card-title', card.title));
+  append(panel, ...facts(card), meta(card), price(card), note);
+  el.append(panel);
+  append(el, qr(card, card.qrLabel ?? 'Aponte a câmera'));
+  if (filled(card.footer)) el.append(node('div', 'card-footer', card.footer));
+}
+
+function heading(card: CardData): HTMLElement | null {
+  if (!card.heading) return null;
+  const h = node('div', 'card-heading');
+  if (filled(card.heading.text)) h.append(document.createTextNode(`${card.heading.text} `));
+  if (filled(card.heading.strong)) h.append(node('strong', '', card.heading.strong));
+  return h;
+}
+
+function slide(el: HTMLElement, card: CardData, imageUrl: string | null): void {
+  append(el, ...photo(imageUrl));
+  const caption = node('div', 'card-caption');
+  caption.append(node('h2', 'card-title', card.title));
+  if (filled(card.subtitle)) caption.append(node('p', 'card-subtitle', card.subtitle));
+  el.append(caption);
+}
+
+function contact(el: HTMLElement, card: CardData, imageUrl: string | null): void {
+  if (imageUrl) {
+    const logo = node('div', 'card-logo');
+    logo.style.backgroundImage = `url(${JSON.stringify(imageUrl)})`;
+    logo.setAttribute('role', 'img');
+    logo.setAttribute('aria-label', card.title);
+    el.append(logo);
+  } else {
+    el.append(node('h2', 'card-title', card.title));
+  }
+  const columns = node('div', 'card-columns');
+  const left = node('div', 'card-col');
+  const rows: CardIconText[] = card.contacts?.length ? card.contacts : card.lines.filter(filled).map((text) => ({ icon: null, text }));
+  for (const r of rows.filter((x) => filled(x.text))) left.append(iconRow('card-contact-row', r));
+  columns.append(left);
+  const code = qr(card, null);
+  if (code) {
+    columns.append(node('div', 'card-col-divider'));
+    const right = node('div', 'card-col');
+    const label = card.qrLabel ?? 'Acesse nosso site';
+    if (filled(label)) {
+      const l = node('div', 'card-qr-label');
+      const i = node('span', 'card-icon');
+      i.setAttribute('aria-hidden', 'true');
+      i.innerHTML = SCREEN_ICON;
+      l.append(i, node('span', '', label));
+      right.append(l);
+    }
+    right.append(code);
+    columns.append(right);
+  }
+  el.append(columns);
+}
+
+/** Draws the card into `el` (replacing its content). `imageUrl`: the card's photo, or the contact's logo. */
 export function renderCard(el: HTMLElement, card: CardData, imageUrl: string | null): void {
   el.replaceChildren();
   el.className = `card card-${card.template}`;
-  const image = imageUrl ? node('div', card.template === 'offer' ? 'card-photo' : 'card-logo') : null;
-  if (image) image.style.backgroundImage = `url(${JSON.stringify(imageUrl)})`;
-
-  if (card.template === 'offer') {
-    append(el, image);
-    const body = node('div', 'card-body');
-    if (filled(card.badge)) body.append(node('div', 'card-badge', card.badge));
-    body.append(node('h2', 'card-title', card.title));
-    if (filled(card.subtitle)) body.append(node('p', 'card-subtitle', card.subtitle));
-    append(body, lines(card));
-    append(body, price(card));
-    el.append(body);
-    append(el, qrBlock(card, 'Aponte a câmera'));
-    if (filled(card.footer)) el.append(node('div', 'card-footer', card.footer));
-    return;
-  }
-
-  const body = node('div', 'card-body');
-  append(body, image);
-  if (filled(card.badge)) body.append(node('div', 'card-badge', card.badge));
-  body.append(node('h2', 'card-title', card.title));
-  if (filled(card.subtitle)) body.append(node('p', 'card-subtitle', card.subtitle));
-  append(body, lines(card));
-  el.append(body);
-  append(el, qrBlock(card, 'Fale no WhatsApp'));
-  if (filled(card.footer)) el.append(node('div', 'card-footer', card.footer));
+  if (card.template === 'contact') contact(el, card, imageUrl);
+  else if (card.template === 'slide') slide(el, card, imageUrl);
+  else if (card.template === 'property') {
+    panelCard(el, card, imageUrl, [heading(card)], filled(card.note) ? iconRow('card-note', { icon: 'star', text: card.note }) : null);
+  } else panelCard(el, card, imageUrl, [badges(card)], filled(card.note) ? node('div', 'card-note', card.note) : null);
 }

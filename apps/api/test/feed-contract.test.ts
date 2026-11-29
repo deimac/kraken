@@ -92,3 +92,27 @@ describe('parseFeed', () => {
     expect(r.ok === false && r.error).toContain('version');
   });
 });
+
+describe('card layout details', () => {
+  const base = { version: 1, blocks: [{ id: 'b', updatedAt: '1', pieces: [{ id: 'p', updatedAt: '1', type: 'card', card: {} as Record<string, unknown> }] }] };
+  const parse = (card: Record<string, unknown>) => {
+    const r = parseFeed({ ...base, blocks: [{ ...base.blocks[0]!, pieces: [{ ...base.blocks[0]!.pieces[0]!, card }] }] });
+    if (!r.ok) throw new Error(r.error);
+    return r.feed.blocks[0]!.pieces[0]!.card!;
+  };
+
+  it('accepts the new templates and fields, and defaults them on old cards', () => {
+    const card = parse({
+      template: 'property', title: 'Casa', badges: ['A', ''], corner: '+1.000 XP', heading: { text: 'Lugares Únicos para', strong: 'Se Hospedar' },
+      facts: [{ icon: 'location', text: 'Gramado' }], meta: [{ icon: null, text: '2 quartos' }], note: 'Acumule', qrLabel: 'Acesse',
+      contacts: [{ icon: 'whatsapp', text: '(11) 9' }],
+    });
+    expect(card).toMatchObject({ template: 'property', badges: ['A'], corner: '+1.000 XP', facts: [{ icon: 'location', text: 'Gramado' }], meta: [{ icon: null, text: '2 quartos' }] });
+    expect(parse({ template: 'offer', title: 'Velho' })).toMatchObject({ badges: [], facts: [], meta: [], contacts: [], corner: null, heading: null, note: null, qrLabel: null });
+    expect(parse({ template: 'slide', title: 'S' }).template).toBe('slide');
+  });
+
+  it('drops an unknown icon instead of failing the feed', () => {
+    expect(parse({ template: 'offer', title: 'X', facts: [{ icon: 'rocket', text: 'Y' }] }).facts).toEqual([{ icon: null, text: 'Y' }]);
+  });
+});

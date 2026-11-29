@@ -44,7 +44,8 @@ O recurso é genérico: o Kraken não sabe nada do sistema de origem. Qualquer f
 
 ## Cartão (`media.mediaType = 'card'`)
 - **Dados:** ficam em `media.card_data`. A foto (fundo do `offer`, logo do `contact`) é um arquivo próprio no storage, nunca um link externo, para o cache e o modo offline funcionarem. Um cartão sem foto tem `storage_key` nulo.
-- **Desenho:** o player monta o cartão em HTML e CSS (`apps/player/src/cards/`), sempre com `textContent`, nunca `innerHTML`. O QR Code é gerado no próprio player.
+- **Desenho:** o player monta o cartão em HTML e CSS (`apps/player/src/cards/`), sempre com `textContent`; só os ícones fixos do Kraken entram como SVG. O QR Code é gerado no próprio player.
+- **Modelos** (29/11, copiam a TV da loja da Xplore): `offer` (foto, selos no alto à esquerda, canto à direita, painel embaixo à esquerda com linhas destacadas, linha de dados, preço e nota), `property` (o mesmo, com título da seção no alto), `slide` (foto com legenda) e `contact` (logo, contatos com ícone, QR com rótulo). Campos opcionais: `badges`, `corner`, `heading`, `facts`, `meta`, `note`, `contacts`, `qrLabel`; ícone desconhecido é ignorado. Um cartão também é atualizado quando esses dados mudam com a mesma versão.
 
 ## Rodízio por bloco
 `media.block_key` e `media.position` agrupam e ordenam as peças. No player (`rotation.ts`), a unidade de revezamento dentro de uma campanha é o bloco: o bloco conta como uma vez só na ponderação entre campanhas. Uma peça sem bloco é um bloco de uma peça, então as campanhas antigas não mudam. No modo YouTube, o intervalo não termina no meio de um bloco.

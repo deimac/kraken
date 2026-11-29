@@ -2,9 +2,11 @@ export type Transition = 'fade' | 'slide' | 'cut';
 export type Level = 'low' | 'medium' | 'high';
 
 /** An HTML card the player draws itself (network campaigns). */
+export type CardIcon = 'building' | 'bed' | 'location' | 'moon' | 'users' | 'star' | 'whatsapp' | 'instagram' | 'phone' | 'email' | 'calendar';
+export interface CardIconText { icon: CardIcon | null; text: string }
 export interface CardData {
-  template: 'offer' | 'contact';
-  /** The photo (offer: background; contact: logo) is at media.url. */
+  template: 'offer' | 'contact' | 'property' | 'slide';
+  /** The photo (offer, property, slide: background; contact: logo) is at media.url. */
   hasImage: boolean;
   title: string;
   subtitle: string | null;
@@ -14,6 +16,14 @@ export interface CardData {
   /** The player draws a QR Code for this address. */
   qrUrl: string | null;
   footer: string | null;
+  badges?: string[];
+  corner?: string | null;
+  heading?: { text: string | null; strong: string | null } | null;
+  facts?: CardIconText[];
+  meta?: CardIconText[];
+  note?: string | null;
+  contacts?: CardIconText[];
+  qrLabel?: string | null;
 }
 
 export interface MediaRef {

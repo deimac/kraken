@@ -261,8 +261,10 @@ export const MEDIA_TYPES = ['image', 'video', 'card'] as const;
 export type MediaType = (typeof MEDIA_TYPES)[number];
 
 /** What the player needs to draw a card (see apps/player/src/cards). */
+export type CardIcon = 'building' | 'bed' | 'location' | 'moon' | 'users' | 'star' | 'whatsapp' | 'instagram' | 'phone' | 'email' | 'calendar';
+export interface CardIconText { icon: CardIcon | null; text: string }
 export interface CardData {
-  template: 'offer' | 'contact';
+  template: 'offer' | 'contact' | 'property' | 'slide';
   title: string;
   subtitle: string | null;
   lines: string[];
@@ -270,6 +272,15 @@ export interface CardData {
   badge: string | null;
   qrUrl: string | null;
   footer: string | null;
+  // Layout details; absent on cards synced before they existed.
+  badges?: string[];
+  corner?: string | null;
+  heading?: { text: string | null; strong: string | null } | null;
+  facts?: CardIconText[];
+  meta?: CardIconText[];
+  note?: string | null;
+  contacts?: CardIconText[];
+  qrLabel?: string | null;
 }
 
 export const media = pgTable(

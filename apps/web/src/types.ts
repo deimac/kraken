@@ -66,7 +66,7 @@ export interface ReportCampaign {
 
 /** Network campaigns: content from an external feed, shown only on the TVs of the partners the admin picks. */
 export interface CardData {
-  template: 'offer' | 'contact'; hasImage: boolean; title: string; subtitle: string | null; lines: string[];
+  template: 'offer' | 'contact' | 'property' | 'slide'; hasImage: boolean; title: string; subtitle: string | null; lines: string[];
   price: { label: string; value: string; installments: string | null } | null;
   badge: string | null; qrUrl: string | null; footer: string | null;
 }

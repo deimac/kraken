@@ -106,7 +106,20 @@ function cardData(p: FeedPiece): CardData {
   return {
     template: c.template, title: c.title, subtitle: c.subtitle, lines: c.lines, price: c.price,
     badge: c.badge, qrUrl: c.qrUrl, footer: c.footer,
+    badges: c.badges, corner: c.corner, heading: c.heading, facts: c.facts, meta: c.meta, note: c.note,
+    contacts: c.contacts, qrLabel: c.qrLabel,
   };
+}
+
+/** Equal JSON values, whatever the key order (jsonb reorders keys). */
+export function sameJson(a: unknown, b: unknown): boolean {
+  const norm = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(norm)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, norm(x)]))
+        : v;
+  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 }
 
 const pieceName = (p: FeedPiece, n: number) =>
@@ -155,7 +168,9 @@ export async function syncFeed(deps: SyncDeps, campaignId: string): Promise<Sync
         if (piece.type !== 'card') counts[piece.type] += 1;
         const old = byExternal.get(piece.id);
         const placement = { blockKey: block.id, position };
-        if (old && old.status !== 'removed' && old.externalUpdatedAt === piece.updatedAt && old.mediaType === piece.type) {
+        // A card also changes when its layout data changes on Kraken's side (e.g. new fields), with the same version.
+        const sameCard = piece.type !== 'card' || sameJson(old?.cardData, cardData(piece));
+        if (old && old.status !== 'removed' && old.externalUpdatedAt === piece.updatedAt && old.mediaType === piece.type && sameCard) {
           if (old.blockKey !== block.id || old.position !== position) {
             await db.update(media).set(placement).where(eq(media.id, old.id));
           }

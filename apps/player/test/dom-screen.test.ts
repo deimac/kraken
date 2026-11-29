@@ -282,20 +282,78 @@ describe('DomScreen with video', () => {
       expect(done).toBe(true);
     });
 
-    it('renders a contact card with the logo, big lines and the WhatsApp QR', async () => {
+    it('renders a contact card like the advertiser TV: logo, contact rows, site label and QR', async () => {
       const { root, screen } = setup();
-      const item = cardItem(cardData({ template: 'contact', hasImage: true, badge: null, price: null, title: 'Agência Mar', lines: ['(11) 99999-0000', 'agenciamar.com'], qrUrl: 'https://wa.me/5511999990000' }), 'c2');
+      const item = cardItem(cardData({
+        template: 'contact', hasImage: true, badge: null, price: null, title: 'Agência Mar', lines: [],
+        contacts: [{ icon: 'whatsapp', text: '(11) 99999-0000' }, { icon: 'instagram', text: 'agenciamar' }],
+        qrUrl: 'https://agenciamar.com', qrLabel: 'Acesse nosso site',
+      }), 'c2');
       expect(await screen.preload(item)).toBe(true);
       void screen.present(item);
       await vi.advanceTimersByTimeAsync(0);
       const card = shown(root);
       expect(card.classList.contains('card-contact')).toBe(true);
-      expect(card.textContent).toContain('Agência Mar');
-      expect(card.textContent).toContain('(11) 99999-0000');
-      expect(card.textContent).toContain('Fale no WhatsApp');
-      expect(card.querySelector('.card-logo')).not.toBeNull();
+      const rows = [...card.querySelectorAll('.card-contact-row')];
+      expect(rows.map((r) => r.textContent)).toEqual(['(11) 99999-0000', 'agenciamar']);
+      expect(rows[0]!.querySelector('.card-icon svg')).not.toBeNull();
+      expect(card.textContent).toContain('Acesse nosso site');
       expect((card.querySelector('.card-logo') as HTMLElement).style.backgroundImage).toContain('/api/media/c2');
-      expect(card.querySelector('svg')).not.toBeNull();
+      expect(card.querySelector('.card-logo')!.getAttribute('aria-label')).toBe('Agência Mar');
+      expect(card.querySelector('svg.card-qr-svg')).not.toBeNull();
+    });
+
+    it('renders an offer like the advertiser TV: badges, corner, highlighted rows, facts row, price and note', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData({
+        hasImage: true, qrUrl: null, footer: null, subtitle: null, lines: [], badge: null,
+        badges: ['Aéreo', 'Frente Mar'], corner: 'Saindo de São Paulo',
+        facts: [{ icon: 'building', text: 'Porto Suites' }, { icon: 'bed', text: 'Quarto duplo' }],
+        meta: [{ icon: 'moon', text: '5 noites' }, { icon: null, text: '04 abr a 09 abr' }, { icon: 'users', text: '2 viajantes' }],
+        price: { label: 'A partir de', value: 'R$ 2.592,00', installments: 'ou 10x de R$ 259,20 sem juros' },
+        note: 'Acumule +500 pontos XP',
+      }));
+      expect(await screen.preload(item)).toBe(true);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect([...card.querySelectorAll('.card-badge')].map((b) => b.textContent)).toEqual(['Aéreo', 'Frente Mar']);
+      expect(card.querySelector('.card-corner')!.textContent).toBe('Saindo de São Paulo');
+      expect([...card.querySelectorAll('.card-fact')].map((f) => f.textContent)).toEqual(['Porto Suites', 'Quarto duplo']);
+      expect(card.querySelectorAll('.card-meta-item')).toHaveLength(3);
+      expect(card.querySelectorAll('.card-meta-divider')).toHaveLength(2);
+      expect(card.querySelectorAll('.card-meta-item .card-icon')).toHaveLength(2);
+      expect(card.querySelector('.card-price-value')!.textContent).toBe('R$ 2.592,00');
+      expect(card.querySelector('.card-note')!.textContent).toBe('Acumule +500 pontos XP');
+      expect(card.querySelector('.card-qr, .card-footer')).toBeNull();
+    });
+
+    it('renders a property with its heading', async () => {
+      const { root, screen } = setup();
+      const stay = cardItem(cardData({
+        template: 'property', hasImage: true, qrUrl: null, footer: null, price: null, badge: null, subtitle: null, lines: [],
+        heading: { text: 'Lugares Únicos para', strong: 'Se Hospedar' }, corner: '+1.000 XP',
+        facts: [{ icon: 'location', text: 'Gramado, Brasil' }], meta: [{ icon: 'bed', text: '2 quartos' }], note: 'Acumule +1.000 pontos XP',
+      }));
+      await screen.preload(stay);
+      void screen.present(stay);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.classList.contains('card-property')).toBe(true);
+      expect(card.querySelector('.card-heading strong')!.textContent).toBe('Se Hospedar');
+      expect(card.querySelector('.card-note .card-icon')).not.toBeNull();
+    });
+
+    it('renders a slide with its caption', async () => {
+      const { root, screen } = setup();
+      const slide = cardItem(cardData({ template: 'slide', hasImage: true, title: 'Black Friday', subtitle: 'Só hoje', qrUrl: null, footer: null }), 'c3');
+      await screen.preload(slide);
+      void screen.present(slide);
+      await vi.advanceTimersByTimeAsync(0);
+      const card = shown(root);
+      expect(card.querySelector('.card-caption .card-title')!.textContent).toBe('Black Friday');
+      expect(card.querySelector('.card-caption .card-subtitle')!.textContent).toBe('Só hoje');
+      expect(card.querySelector('.card-panel')).toBeNull();
     });
 
     it('offer with a photo shows it as the background', async () => {

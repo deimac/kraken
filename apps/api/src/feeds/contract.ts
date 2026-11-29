@@ -9,8 +9,21 @@ const Text = (max: number) => z.string().trim().min(1).max(max);
 const OptionalText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const HttpUrl = z.url({ protocol: /^https?$/ }).max(2000);
 
+/** Icons the player knows; an unknown one is dropped, never an error. */
+export const CARD_ICONS = ['building', 'bed', 'location', 'moon', 'users', 'star', 'whatsapp', 'instagram', 'phone', 'email', 'calendar'] as const;
+const Icon = z
+  .string()
+  .nullish()
+  .transform((v) => ((CARD_ICONS as readonly string[]).includes(v ?? '') ? (v as (typeof CARD_ICONS)[number]) : null));
+const IconText = z.object({ icon: Icon, text: Text(160) });
+const List = <T extends z.ZodTypeAny>(item: T, max: number) => z.array(item).max(max).default([]);
+
+/**
+ * offer: photo behind, info panel at the bottom left (a travel package). property: the same for a stay, with a
+ * heading on top. slide: photo with a caption. contact: logo, contact rows and a QR Code.
+ */
 const Card = z.object({
-  template: z.enum(['offer', 'contact']),
+  template: z.enum(['offer', 'contact', 'property', 'slide']),
   image: HttpUrl.nullish().transform((v) => v ?? null),
   title: Text(200),
   subtitle: OptionalText(300),
@@ -22,6 +35,19 @@ const Card = z.object({
   badge: OptionalText(60),
   qrUrl: HttpUrl.nullish().transform((v) => v ?? null),
   footer: OptionalText(120),
+  // Layout details (all optional): pills on the top left, a badge on the top right, a heading over the photo,
+  // highlighted rows, a row of facts, a closing note, contact rows and the QR Code's caption.
+  badges: z.array(z.string().trim().max(60)).max(6).default([]).transform((l) => l.filter(Boolean)),
+  corner: OptionalText(80),
+  heading: z
+    .object({ text: OptionalText(80), strong: OptionalText(80) })
+    .nullish()
+    .transform((v) => (v && (v.text || v.strong) ? v : null)),
+  facts: List(IconText, 4),
+  meta: List(IconText, 6),
+  note: OptionalText(160),
+  contacts: List(IconText, 4),
+  qrLabel: OptionalText(60),
 });
 
 const Piece = z

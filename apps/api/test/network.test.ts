@@ -296,6 +296,18 @@ describe('feed sync', () => {
     expect(after.cardData).toMatchObject({ title: 'Outro título' });
   });
 
+  it('updates a card whose layout data changed under the same version', async () => {
+    const feed = baseFeed();
+    const f = await withFeed([s.partnerA.id], () => feed);
+    await sync(f.id);
+    pieceOf(feed, 'p1').card = offer({ corner: 'Saindo de São Paulo', facts: [{ icon: 'building', text: 'Porto Suites' }] });
+    const res = await sync(f.id);
+    expect(res.json().result).toEqual({ created: 0, updated: 1, removed: 0, failed: 0 });
+    const after = (await rowsOf(f.id)).find((r) => r.externalId === 'p1')!;
+    expect(after.cardData).toMatchObject({ corner: 'Saindo de São Paulo', facts: [{ icon: 'building', text: 'Porto Suites' }] });
+    expect((await sync(f.id)).json().result.updated).toBe(0);
+  });
+
   it('follows reordering of blocks without touching the pieces', async () => {
     const feed = baseFeed();
     const f = await withFeed([s.partnerA.id], () => feed);
