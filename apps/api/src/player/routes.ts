@@ -12,7 +12,7 @@ import { ensurePlayerUser } from './account';
 import { TV_CODECS } from '../media/tv-optimize';
 import { hashTvCode } from './code';
 
-const CodeBody = z.object({ code: z.string().min(8).max(40) }).strict();
+const CodeBody = z.object({ code: z.string().min(4).max(40) }).strict();
 const OpenBody = z.object({ slug: z.string().trim().toLowerCase().min(1).max(60).optional() }).strict();
 
 export const playerRoutes: FastifyPluginAsync<{ db: Db; cookieSecure: boolean; version?: string }> = async (app, { db, cookieSecure, version }) => {

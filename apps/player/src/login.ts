@@ -8,7 +8,7 @@ export function codeFromHash(hash: string): string | null {
   } catch {
     return null; // malformed link: fall back to typing the code
   }
-  return code.replace(/[^A-Za-z0-9]/g, '').length >= 8 ? code : null;
+  return code.replace(/[^A-Za-z0-9]/g, '').length >= 4 ? code : null;
 }
 
 /** Direct address /player/<slug>: the establishment whose TV this is. */
@@ -38,7 +38,7 @@ export function renderLogin(root: HTMLElement, initial: { code?: string; error?:
       <img class="brand-mark" src="/player/kraken-symbol.png" alt="" />
       <h1>Kraken Ads</h1>
       <form>
-        <label>Código da TV<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required /></label>
+        <label>Código da TV<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX" required /></label>
         <p class="hint">Gere o código no painel do estabelecimento, em Conta da TV.</p>
         <p class="error" role="alert"></p>
         <button type="submit">Entrar</button>

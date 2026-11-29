@@ -8,7 +8,7 @@ import type { Db } from '../db/client';
 import { partnerYoutubePlaylists, partners, sessions, users } from '../db/schema';
 import { parse } from '../http/validation';
 import { ensurePlayerUser } from '../player/account';
-import { generateTvCode, hashTvCode } from '../player/code';
+import { freeTvCode, hashTvCode } from '../player/code';
 import { playlistIdFrom } from '../youtube/playlist';
 import { visiblePartner } from './visible';
 
@@ -67,7 +67,10 @@ export const partnerRoutes: FastifyPluginAsync<{ db: Db; playerHost?: string }> 
    */
   app.post('/api/partner/player-code', async (req) => {
     const partnerId = req.user!.partnerId!;
-    const code = generateTvCode();
+    // The partner's own previous code counts as free: it is replaced below.
+    const code = await freeTvCode(async (hash) =>
+      (await db.select({ id: partners.id }).from(partners).where(eq(partners.tvCodeHash, hash))).some((p) => p.id !== partnerId),
+    );
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
     await db.transaction(async (tx) => {
       await ensurePlayerUser(tx, partnerId);

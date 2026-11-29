@@ -49,6 +49,8 @@ describe('TV sign-in with the access code', () => {
 
   it('reads the code from the link the partner opened', () => {
     expect(codeFromHash('#K7QM-2XHB-9TRA-WD4N')).toBe('K7QM-2XHB-9TRA-WD4N');
+    expect(codeFromHash('#K7QM')).toBe('K7QM');
+    expect(codeFromHash('#K7Q')).toBeNull();
     expect(codeFromHash('')).toBeNull();
     expect(codeFromHash('#x')).toBeNull();
     expect(codeFromHash('#%E0%A4%A')).toBeNull(); // malformed escape must not break the player

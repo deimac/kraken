@@ -23,14 +23,14 @@ describe('TV access code', () => {
     const res = await post('/api/partner/player-code', undefined, s.gerenteA);
     expect(res.statusCode).toBe(200);
     const { code, path } = res.json();
-    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/);
+    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
     expect(path).toBe(`/player/#${code}`);
     const partner = (await t.app.inject({ method: 'GET', url: '/api/partner', headers: { cookie: s.gerenteA } })).json().partner;
     expect(partner.tvCodeSet).toBe(true);
     expect(partner.tvCodeHash).toBeUndefined();
 
     // typed loosely on a TV remote: lowercase, without dashes
-    const login = await post('/api/player/code-login', { code: code.replace(/-/g, '').toLowerCase() });
+    const login = await post('/api/player/code-login', { code: ` ${code.toLowerCase()} ` });
     expect(login.statusCode).toBe(200);
     expect(login.json().user).toMatchObject({ role: 'player', partnerId: s.partnerA.id });
     const cookie = tvCookie(login)!;
@@ -49,11 +49,11 @@ describe('TV access code', () => {
   });
 
   it('rejects wrong codes, limits attempts and is partner-only to generate', async () => {
-    expect((await post('/api/player/code-login', { code: 'AAAA-BBBB-CCCC-DDDD' }, undefined, '10.1.0.3')).json()).toEqual({ error: 'invalid_code' });
+    expect((await post('/api/player/code-login', { code: 'AAAA-BBBB' }, undefined, '10.1.0.3')).json()).toEqual({ error: 'invalid_code' });
     expect((await post('/api/player/code-login', {}, undefined, '10.1.0.3')).statusCode).toBe(400);
     expect((await post('/api/partner/player-code', undefined, s.admin)).statusCode).toBe(403);
     let last = 0;
-    for (let i = 0; i < 12; i++) last = (await post('/api/player/code-login', { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ' }, undefined, '10.1.0.4')).statusCode;
+    for (let i = 0; i < 12; i++) last = (await post('/api/player/code-login', { code: 'ZZZZ' }, undefined, '10.1.0.4')).statusCode;
     expect(last).toBe(429);
   });
 

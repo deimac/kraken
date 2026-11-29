@@ -1,12 +1,22 @@
 import { createHash, randomInt } from 'node:crypto';
 
-// No 0/O, 1/I: easy to read on a TV and type with a remote. 16 characters ≈ 80 bits.
+// No 0/O, 1/I: easy to read on a TV and type with a remote. 4 characters: about a million codes, so the
+// code-login rate limit and the 24-hour expiry are what keep guessing out.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const LENGTH = 4;
 
-/** A TV access code such as "K7QM-2XHB-9TRA-WD4N". */
+/** A TV access code such as "K7QM". */
 export function generateTvCode(): string {
-  const chars = Array.from({ length: 16 }, () => ALPHABET[randomInt(ALPHABET.length)]);
-  return [0, 4, 8, 12].map((i) => chars.slice(i, i + 4).join('')).join('-');
+  return Array.from({ length: LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+}
+
+/** A code no other partner holds (codes sign in by themselves, so they must be unique). */
+export async function freeTvCode(isTaken: (hash: string) => Promise<boolean>, generate = generateTvCode): Promise<string> {
+  for (let i = 0; i < 20; i++) {
+    const code = generate();
+    if (!(await isTaken(hashTvCode(code)))) return code;
+  }
+  throw new Error('Could not find a free TV access code');
 }
 
 /** Accepts the code as typed: any case, with or without dashes or spaces. */
