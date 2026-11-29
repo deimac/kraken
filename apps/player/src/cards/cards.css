@@ -13,32 +13,32 @@
 .card-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to right, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.6) 38%, rgba(0, 0, 0, 0.15) 65%, transparent 100%), linear-gradient(to top, rgba(0, 0, 0, 0.5) 0%, transparent 35%); }
 
 /* Panel at the bottom left. */
-.card-panel { position: absolute; bottom: 6vh; left: 5vw; width: 44vw; color: #fff; z-index: 3; display: flex; flex-direction: column; gap: 2vh; }
-.card-title { font-size: clamp(2.4rem, 4vw, 4rem); font-weight: 800; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.5); line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.card-panel { position: absolute; bottom: 6vh; left: 5vw; width: 50vw; color: #fff; z-index: 3; display: flex; flex-direction: column; gap: 2vh; }
+.card-title { font-size: clamp(2.8rem, 4.6vw, 5.2rem); font-weight: 800; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.5); line-height: 1.1; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .card-subtitle { font-size: clamp(1rem, 2vw, 1.8rem); opacity: 0.9; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
 
 /* offer (travel package) */
-.card-badges { position: absolute; top: 5vh; left: 5vw; display: flex; flex-wrap: wrap; gap: 0.8vw; z-index: 3; }
-.card-badge { background: rgba(255, 255, 255, 0.15); color: #fff; padding: 0.7vh 1.6vw; border-radius: 999px; font-size: clamp(0.9rem, 1.4vw, 1.2rem); font-weight: 600; backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3); letter-spacing: 0.03em; }
-.card-offer .card-corner { position: absolute; top: 5vh; right: 5vw; background: #fbbf24; color: #1a1a1a; padding: 0.7vh 1.6vw; border-radius: 999px; font-size: clamp(0.9rem, 1.4vw, 1.2rem); font-weight: 700; z-index: 3; letter-spacing: 0.03em; }
-.card-offer .card-fact { display: flex; align-items: center; gap: 0.8vw; font-size: clamp(1.2rem, 2.2vw, 1.9rem); color: #fbbf24; font-weight: 700; background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 0.6rem; padding: 0.8vh 1.2vw; }
-.card-offer .card-fact .card-icon { width: clamp(1.3rem, 2vw, 1.8rem); height: clamp(1.3rem, 2vw, 1.8rem); }
+.card-badges { position: absolute; top: 5vh; left: 5vw; right: 30vw; display: flex; flex-wrap: wrap; gap: 1vw; z-index: 3; }
+.card-badge { background: rgba(255, 255, 255, 0.92); color: #0f172a; padding: 1vh 2vw; border-radius: 999px; font-size: clamp(1.1rem, 1.9vw, 1.8rem); font-weight: 800; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); letter-spacing: 0.02em; }
+.card-offer .card-corner { position: absolute; top: 5vh; right: 5vw; background: #fbbf24; color: #1a1a1a; padding: 1vh 2.2vw; border-radius: 999px; font-size: clamp(1.2rem, 2vw, 1.9rem); font-weight: 800; z-index: 3; letter-spacing: 0.02em; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+.card-offer .card-fact { display: flex; align-items: center; gap: 0.8vw; font-size: clamp(1.4rem, 2.5vw, 2.4rem); color: #fbbf24; font-weight: 700; background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 0.6rem; padding: 0.8vh 1.2vw; }
+.card-offer .card-fact .card-icon { width: clamp(1.5rem, 2.3vw, 2.2rem); height: clamp(1.5rem, 2.3vw, 2.2rem); }
 .card-offer .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2vw; background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 0.8rem; padding: 1.2vh 1.5vw; }
-.card-offer .card-meta-item { display: flex; align-items: center; gap: 0.5vw; font-size: clamp(1.1rem, 1.9vw, 1.55rem); color: #fbbf24; font-weight: 700; }
-.card-offer .card-meta-item .card-icon { width: clamp(1.2rem, 1.8vw, 1.5rem); height: clamp(1.2rem, 1.8vw, 1.5rem); }
+.card-offer .card-meta-item { display: flex; align-items: center; gap: 0.5vw; font-size: clamp(1.3rem, 2.2vw, 2rem); color: #fbbf24; font-weight: 700; }
+.card-offer .card-meta-item .card-icon { width: clamp(1.4rem, 2.1vw, 1.9rem); height: clamp(1.4rem, 2.1vw, 1.9rem); }
 .card-offer .card-meta-divider { color: rgba(251, 191, 36, 0.45); font-size: clamp(1rem, 1.5vw, 1.3rem); align-self: center; }
 .card-price { display: flex; flex-direction: column; gap: 0.4vh; }
-.card-price-label { font-size: clamp(0.85rem, 1.3vw, 1.1rem); color: rgba(255, 255, 255, 0.6); font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; }
-.card-price-value { font-size: clamp(2rem, 3.8vw, 3.4rem); font-weight: 800; color: #22d3ee; text-shadow: 0 2px 12px rgba(34, 211, 238, 0.3); line-height: 1.1; }
-.card-price-installments { font-size: clamp(0.95rem, 1.6vw, 1.35rem); color: rgba(255, 255, 255, 0.8); font-weight: 500; }
-.card-offer .card-note { font-size: clamp(0.85rem, 1.3vw, 1.1rem); font-weight: 600; color: #fbbf24; margin-top: 0.2vh; }
+.card-price-label { font-size: clamp(1rem, 1.6vw, 1.5rem); color: rgba(255, 255, 255, 0.6); font-weight: 400; text-transform: uppercase; letter-spacing: 0.08em; }
+.card-price-value { font-size: clamp(2.6rem, 4.8vw, 4.6rem); font-weight: 800; color: #22d3ee; text-shadow: 0 2px 12px rgba(34, 211, 238, 0.3); line-height: 1.1; }
+.card-price-installments { font-size: clamp(1.15rem, 2vw, 1.8rem); color: rgba(255, 255, 255, 0.8); font-weight: 500; }
+.card-offer .card-note { font-size: clamp(1.05rem, 1.7vw, 1.6rem); font-weight: 600; color: #fbbf24; margin-top: 0.2vh; }
 
 /* property (stay) */
 .card-property .card-panel { width: 42vw; gap: 1.8vh; }
 .card-property .card-title { font-size: clamp(2.2rem, 3.8vw, 3.8rem); }
 .card-heading { position: absolute; top: 5vh; left: 50%; transform: translateX(-50%); z-index: 3; color: #fff; font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 300; line-height: 1.2; text-shadow: 0 3px 24px rgba(0, 0, 0, 0.7); letter-spacing: 0.01em; text-align: center; white-space: nowrap; }
 .card-heading strong { font-weight: 700; color: #fbbf24; }
-.card-property .card-corner { position: absolute; top: 5vh; right: 5vw; display: flex; align-items: center; gap: 0.5vw; background: rgba(14, 116, 144, 0.85); color: #fff; padding: 0.8vh 2vw; border-radius: 0.5rem; font-size: clamp(1rem, 2vw, 1.5rem); font-weight: 700; z-index: 3; backdrop-filter: blur(4px); }
+.card-property .card-corner { position: absolute; top: 5vh; right: 5vw; display: flex; align-items: center; gap: 0.5vw; background: rgba(14, 116, 144, 0.95); color: #fff; padding: 1vh 2.2vw; border-radius: 0.6rem; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: clamp(1.2rem, 2.2vw, 1.9rem); font-weight: 700; z-index: 3; backdrop-filter: blur(4px); }
 .card-property .card-fact { display: flex; align-items: center; gap: 0.7vw; font-size: clamp(1.2rem, 2.2vw, 1.8rem); color: #fff; font-weight: 600; background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0.6rem; padding: 0.8vh 1.2vw; }
 .card-property .card-fact .card-icon { width: clamp(1.3rem, 2vw, 1.7rem); height: clamp(1.3rem, 2vw, 1.7rem); }
 .card-property .card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 1.2vw; background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 0.8rem; padding: 1.2vh 1.5vw; }
@@ -49,9 +49,11 @@
 .card-property .card-note .card-icon { width: clamp(1.1rem, 1.6vw, 1.4rem); height: clamp(1.1rem, 1.6vw, 1.4rem); }
 
 /* QR Code and footer, only when the feed sends them (the advertiser's own TV shows none on these cards). */
-.card-qr { position: absolute; right: 5vw; bottom: 6vh; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 0.8vh; }
-.card-qr-svg { display: block; width: clamp(8rem, 16vh, 12rem); height: clamp(8rem, 16vh, 12rem); background: #fff; border-radius: 0.6rem; }
-.card-qr-caption { font-size: clamp(0.85rem, 1.3vw, 1.1rem); color: rgba(255, 255, 255, 0.85); text-align: center; }
+.card-qr { position: absolute; right: 5vw; bottom: 6vh; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1.2vh; padding: 1.4vh; background: #fff; border-radius: 1.2rem; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45); }
+.card-qr-svg { display: block; width: clamp(11rem, 26vh, 19rem); height: clamp(11rem, 26vh, 19rem); background: #fff; }
+.card-qr-caption { display: flex; align-items: center; justify-content: center; gap: 0.5vw; width: 100%; padding: 0.8vh 1vw; border-radius: 0.7rem; background: #0f172a; color: #fff; font-size: clamp(1rem, 1.6vw, 1.5rem); font-weight: 700; text-align: center; }
+.card-qr-caption .card-icon { width: clamp(1.2rem, 1.8vw, 1.7rem); height: clamp(1.2rem, 1.8vw, 1.7rem); }
+.card-qr-whatsapp .card-qr-caption { background: #25d366; color: #052e16; }
 .card-footer { position: absolute; left: 5vw; bottom: 2vh; z-index: 3; font-size: clamp(0.7rem, 1vw, 0.9rem); color: rgba(255, 255, 255, 0.6); }
 
 /* slide: photo with a caption at the bottom */
@@ -72,5 +74,5 @@
 .card-contact-row .card-icon { width: clamp(1.8rem, 3vw, 2.6rem); height: clamp(1.8rem, 3vw, 2.6rem); opacity: 0.9; }
 .card-qr-label { display: flex; align-items: center; gap: 0.8vw; color: rgba(255, 255, 255, 0.85); font-size: clamp(1rem, 2vw, 1.6rem); font-weight: 400; }
 .card-qr-label .card-icon { width: clamp(1.4rem, 2.2vw, 2rem); height: clamp(1.4rem, 2.2vw, 2rem); }
-.card-contact .card-qr { position: static; }
-.card-contact .card-qr-svg { width: clamp(12rem, 22vh, 18rem); height: clamp(12rem, 22vh, 18rem); border-radius: 1rem; padding: 0.8rem; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); }
+.card-contact .card-qr { position: static; padding: 0.8rem; border-radius: 1rem; }
+.card-contact .card-qr-svg { width: clamp(12rem, 22vh, 18rem); height: clamp(12rem, 22vh, 18rem); }

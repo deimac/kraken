@@ -84,9 +84,15 @@ function qr(card: CardData, caption: string | null): HTMLElement | null {
   if (!filled(card.qrUrl)) return null;
   const svg = qrSvg(card.qrUrl);
   if (!svg) return null;
-  const box = node('div', 'card-qr');
+  // A WhatsApp QR gets the WhatsApp color and icon on its caption.
+  const whatsapp = /^https:\/\/(wa\.me|api\.whatsapp\.com)\//i.test(card.qrUrl);
+  const box = node('div', whatsapp ? 'card-qr card-qr-whatsapp' : 'card-qr');
   box.append(svg);
-  if (filled(caption)) box.append(node('div', 'card-qr-caption', caption));
+  if (filled(caption)) {
+    const label = node('div', 'card-qr-caption');
+    append(label, whatsapp ? icon('whatsapp') : null, node('span', '', caption));
+    box.append(label);
+  }
   return box;
 }
 
