@@ -41,4 +41,25 @@ describe('controls', () => {
     Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Sair')!.click();
     expect(logout).toHaveBeenCalled();
   });
+
+  it('hides the mouse pointer in full screen once it stops moving', () => {
+    vi.useFakeTimers();
+    const root = document.body.appendChild(document.createElement('div'));
+    mountControls(root, { setMuted: vi.fn(), logout: vi.fn() });
+    const html = document.documentElement;
+    document.dispatchEvent(new MouseEvent('mousemove'));
+    vi.advanceTimersByTime(3000);
+    expect(html.classList.contains('cursor-idle')).toBe(false);
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => html });
+    try {
+      document.dispatchEvent(new Event('fullscreenchange'));
+      vi.advanceTimersByTime(3000);
+      expect(html.classList.contains('cursor-idle')).toBe(true);
+      document.dispatchEvent(new MouseEvent('mousemove'));
+      expect(html.classList.contains('cursor-idle')).toBe(false);
+    } finally {
+      delete (document as { fullscreenElement?: unknown }).fullscreenElement;
+      html.classList.remove('cursor-idle');
+    }
+  });
 });

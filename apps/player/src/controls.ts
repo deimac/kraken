@@ -1,4 +1,5 @@
 const HIDE_AFTER_MS = 8000;
+const CURSOR_IDLE_MS = 3000;
 
 type WakeLockNavigator = Navigator & { wakeLock?: { request(type: 'screen'): Promise<unknown> } };
 
@@ -49,6 +50,16 @@ export function mountControls(root: HTMLElement, deps: { setMuted(muted: boolean
   document.addEventListener('click', (e) => {
     if (!bar.contains(e.target as Node)) show();
   });
+  // In full screen the mouse pointer hides once it stops moving, and comes back on the next move.
+  const html = document.documentElement;
+  let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+  const wakeCursor = () => {
+    html.classList.remove('cursor-idle');
+    clearTimeout(cursorTimer);
+    if (document.fullscreenElement) cursorTimer = setTimeout(() => html.classList.add('cursor-idle'), CURSOR_IDLE_MS);
+  };
+  document.addEventListener('mousemove', wakeCursor);
+  document.addEventListener('fullscreenchange', wakeCursor);
   // The wake lock is released when the page is hidden; take it again on return.
   document.addEventListener('visibilitychange', () => {
     if (wakeLockRequested && document.visibilityState === 'visible') requestWakeLock();
