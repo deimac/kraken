@@ -23,14 +23,14 @@ describe('TV access code', () => {
     const res = await post('/api/partner/player-code', undefined, s.gerenteA);
     expect(res.statusCode).toBe(200);
     const { code, path } = res.json();
-    expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+    expect(code).toMatch(/^[a-hjkmnp-z2-9]{4}$/);
     expect(path).toBe(`/player/#${code}`);
     const partner = (await t.app.inject({ method: 'GET', url: '/api/partner', headers: { cookie: s.gerenteA } })).json().partner;
     expect(partner.tvCodeSet).toBe(true);
     expect(partner.tvCodeHash).toBeUndefined();
 
     // typed loosely on a TV remote: lowercase, without dashes
-    const login = await post('/api/player/code-login', { code: ` ${code.toLowerCase()} ` });
+    const login = await post('/api/player/code-login', { code: ` ${code.toUpperCase()} ` });
     expect(login.statusCode).toBe(200);
     expect(login.json().user).toMatchObject({ role: 'player', partnerId: s.partnerA.id });
     const cookie = tvCookie(login)!;

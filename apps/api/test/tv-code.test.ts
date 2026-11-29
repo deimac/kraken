@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { freeTvCode, generateTvCode, hashTvCode } from '../src/player/code';
 
 describe('TV access code format', () => {
-  it('is 4 letters and digits, without the look-alikes 0/O and 1/I', () => {
-    for (let i = 0; i < 200; i++) expect(generateTvCode()).toMatch(/^[A-HJ-NP-Z2-9]{4}$/);
+  it('is 4 lowercase letters and digits, without the look-alikes 0/o and 1/i/l', () => {
+    for (let i = 0; i < 200; i++) expect(generateTvCode()).toMatch(/^[a-hjkmnp-z2-9]{4}$/);
   });
 
   it('skips codes another partner already holds', async () => {

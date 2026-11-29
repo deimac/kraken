@@ -38,7 +38,7 @@ export function renderLogin(root: HTMLElement, initial: { code?: string; error?:
       <img class="brand-mark" src="/player/kraken-symbol.png" alt="" />
       <h1>Kraken Ads</h1>
       <form>
-        <label>Código da TV<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX" required /></label>
+        <label>Código da TV<input name="code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxx" required /></label>
         <p class="hint">Gere o código no painel do estabelecimento, em Conta da TV.</p>
         <p class="error" role="alert"></p>
         <button type="submit">Entrar</button>
