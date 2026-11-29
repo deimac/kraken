@@ -40,7 +40,11 @@ const app = await buildApp({
 database.pool.on('error', (err) => app.log.error({ err }, 'postgres pool error'));
 
 if (config.adminEmail && config.adminPassword) {
-  const result = await ensureAdmin(database.db, { email: config.adminEmail, password: config.adminPassword });
+  const result = await ensureAdmin(database.db, {
+    email: config.adminEmail,
+    password: config.adminPassword,
+    reset: config.adminResetPassword,
+  });
   app.log.info({ result }, 'admin bootstrap');
 }
 

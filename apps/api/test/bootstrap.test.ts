@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { verifyPassword } from '../src/auth/password';
 import { ensureAdmin } from '../src/bootstrap';
 import type { Db } from '../src/db/client';
-import { users } from '../src/db/schema';
+import { sessions, users } from '../src/db/schema';
 import { createTestDb } from './helpers/db';
 
 let db: Db;
@@ -24,3 +24,14 @@ it('refuses passwords shorter than 12 characters', async () => {
     'ADMIN_PASSWORD must have at least 12 characters',
   );
 });
+
+it('resets the admin password only when asked, and ends its sessions', async () => {
+  await ensureAdmin(db, { email: 'reset@kraken.com', password: 'senha-antiga-123' });
+  const [u] = await db.select().from(users).where(eq(users.email, 'reset@kraken.com'));
+  await db.insert(sessions).values({ id: 'sessao-reset', userId: u!.id, expiresAt: new Date(Date.now() + 3600_000) });
+  expect(await ensureAdmin(db, { email: 'Reset@Kraken.com', password: 'senha-nova-1234', reset: true })).toBe('reset');
+  const [after] = await db.select().from(users).where(eq(users.id, u!.id));
+  expect(await verifyPassword(after!.passwordHash, 'senha-nova-1234')).toBe(true);
+  expect(await db.select().from(sessions).where(eq(sessions.userId, u!.id))).toHaveLength(0);
+});
+

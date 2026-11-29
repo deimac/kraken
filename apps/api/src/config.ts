@@ -19,6 +19,8 @@ export interface Config {
   cookieSecure: boolean;
   adminEmail?: string;
   adminPassword?: string;
+  /** ADMIN_RESET_PASSWORD=true: sets the existing admin's password to ADMIN_PASSWORD at start. */
+  adminResetPassword: boolean;
   mediaDir: string;
   maxImageMb: number;
   maxVideoMb: number;
@@ -78,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecure: env.COOKIE_SECURE !== 'false',
     adminEmail: env.ADMIN_EMAIL || undefined,
     adminPassword: env.ADMIN_PASSWORD || undefined,
+    adminResetPassword: env.ADMIN_RESET_PASSWORD === 'true',
     mediaDir: env.MEDIA_DIR || './data/media',
     maxImageMb: positiveNumber(env, 'MAX_IMAGE_MB', 10),
     maxVideoMb: positiveNumber(env, 'MAX_VIDEO_MB', 200),

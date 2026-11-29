@@ -51,6 +51,7 @@ Merge/push na `main` dispara build e deploy automáticos. O CI (`.github/workflo
 | `COOKIE_SECURE` | `false` | cookies são `Secure` por padrão; `false` só enquanto não houver HTTPS |
 | `ADMIN_EMAIL` | e-mail do admin | usado só se o admin ainda não existir |
 | `ADMIN_PASSWORD` | 12+ caracteres | cria o admin se ele não existir; nunca altera a senha de um admin existente; recomendado remover depois (fica em texto puro no Coolify); com `$`, marcar "Is Literal?" |
+| `ADMIN_RESET_PASSWORD` | `true` para redefinir | troca a senha do admin de `ADMIN_EMAIL` para `ADMIN_PASSWORD` a cada início e encerra as sessões dele; remover depois de entrar |
 | `MEDIA_DIR` | `/data/media` | definido na imagem; deve coincidir com o volume |
 | `MAX_IMAGE_MB` / `MAX_VIDEO_MB` | 10 / 200 | opcionais |
 | `MIN_FREE_DISK_MB` | 2048 | opcional; reserva de disco livre |
