@@ -114,6 +114,9 @@ for (const [name, plan, color, seconds] of [
 const app = await buildApp({
   version: 'demo',
   logger: false,
+  // "Esqueci minha senha" works in the demo: the message (with its link) is printed here instead of sent.
+  mailer: { send: async (m) => console.log(`\n[e-mail para ${m.to}] ${m.subject}\n${m.text}`) },
+  publicUrl: 'http://localhost:3100',
   db,
   storage,
   uploadLimits: { maxImageBytes: 10 * 1024 * 1024, maxVideoBytes: 200 * 1024 * 1024, minFreeBytes: 0, uploadsPerHour: 1000 },

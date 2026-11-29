@@ -2,6 +2,8 @@ import { ApiError } from './api';
 
 const MESSAGES: Record<string, string> = {
   invalid_credentials: 'E-mail ou senha incorretos.',
+  invalid_token: 'Este link expirou ou já foi usado. Peça um novo.',
+  mail_unavailable: 'A recuperação de senha por e-mail ainda não está disponível. Fale com o suporte.',
   // Instagram login results (?instagram=erro&motivo=…)
   estado_invalido: 'A conexão expirou ou já foi usada. Tente de novo.',
   permissao_publicacao: 'É preciso permitir a publicação de conteúdo.',

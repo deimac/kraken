@@ -120,6 +120,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .muted { color: var(--muted); }
 .center-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
 .auth-card { width: 100%; max-width: 380px; }
+.auth-aside { margin: 16px 0 0; font-size: 14px; text-align: center; color: var(--muted); }
 .timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 @media (max-width: 720px) {
   .shell { flex-direction: column; }

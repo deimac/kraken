@@ -58,15 +58,29 @@ Merge/push na `main` dispara build e deploy automáticos. O CI (`.github/workflo
 | `UPLOADS_PER_HOUR` | 30 | opcional; por usuário |
 | `LOG_LEVEL` | `info` | opcional |
 | `APP_VERSION` | — | opcional; senão `SOURCE_COMMIT` (injetado pelo Coolify) ou `dev` |
-| `PUBLIC_URL` | `https://<domínio do Kraken>` | Instagram (ver abaixo); as quatro juntas ou nenhuma |
+| `PUBLIC_URL` | `https://<domínio do Kraken>` | endereço dos links nos e-mails e do Instagram; obrigatório para os dois |
+| `SMTP_HOST` / `SMTP_PORT` | servidor de envio / 587 | liga o envio de e-mail (ver "E-mail" abaixo); 465 usa TLS direto, os outros STARTTLS (`SMTP_SECURE=true` força TLS direto) |
+| `SMTP_USER` / `SMTP_PASSWORD` | conta de envio | segredo; só runtime; os dois juntos |
+| `MAIL_FROM` | `Kraken Ads <nao-responda@<domínio>>` | remetente; obrigatório com `SMTP_HOST` |
 | `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET` | do app **do Instagram** na Meta | segredo; só runtime |
 | `INSTAGRAM_TOKEN_KEY` | `openssl rand -base64 32` | segredo; criptografa os tokens dos parceiros |
+| `MAIL_LOG` | `true` só em desenvolvimento | em vez de enviar, escreve os e-mails (com os links) no log |
 
 Variáveis novas no Coolify vêm marcadas como "Build Variable"; desmarque nas que contêm segredos.
 
+## E-mail
+
+A API envia e-mails para recuperação de senha ("Esqueci minha senha" na tela de entrada) e para avisar que a senha foi alterada. Sem `SMTP_HOST`, a recuperação fica desligada e a tela avisa o usuário para falar com o suporte. O admin continua podendo usar `ADMIN_RESET_PASSWORD`.
+
+1. Defina `PUBLIC_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM`. Com só parte delas, a API não sobe e o log diz qual falta.
+2. No DNS do domínio, publique **SPF**, **DKIM** e **DMARC** do serviço de envio. Sem eles, Gmail e Outlook mandam para o spam ou recusam.
+3. Reinicie e confira no log `outgoing e-mail` com `mail: "smtp"`. Teste pedindo uma senha nova para a sua conta. Falhas de envio aparecem no log como `e-mail not sent`.
+
+O link vale por 1 hora, só funciona uma vez e só o último pedido vale. Um novo link para a mesma conta sai no máximo a cada 2 minutos. A resposta é a mesma para e-mails cadastrados e não cadastrados. Ao trocar a senha, todas as sessões da conta são encerradas. Contas de TV não recebem e-mail.
+
 ## Instagram (Stories)
 
-Os parceiros cujo plano Kraken inclui Instagram Stories conectam o Instagram da marca em **Configurações**. Com as quatro variáveis ausentes, o recurso fica desligado. Com só algumas definidas, a API não sobe.
+Os parceiros cujo plano Kraken inclui Instagram Stories conectam o Instagram da marca em **Configurações**. Com as três variáveis `INSTAGRAM_*` ausentes, o recurso fica desligado. Com só algumas definidas, ou sem `PUBLIC_URL`, a API não sobe.
 
 1. **HTTPS num domínio próprio** é pré-requisito: a Meta só redireciona para endereços cadastrados em HTTPS.
 2. Em [developers.facebook.com](https://developers.facebook.com), crie um app (tipo Business) e adicione o produto **Instagram**. Em "API setup with Instagram business login", configure o **Business login**:

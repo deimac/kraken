@@ -8,6 +8,11 @@ export interface InstagramConfig {
   redirectUri: string;
 }
 
+/** Outgoing e-mail (mail/). `smtp` sends through a server; `log` only writes each message to the log (development). */
+export type MailConfig =
+  | { transport: 'smtp'; from: string; host: string; port: number; secure: boolean; user?: string; password?: string }
+  | { transport: 'log'; from: string };
+
 export interface Config {
   port: number;
   host: string;
@@ -26,6 +31,10 @@ export interface Config {
   maxVideoMb: number;
   minFreeDiskMb: number;
   uploadsPerHour: number;
+  /** Public address of Kraken (PUBLIC_URL), without a trailing slash: links in e-mails and OAuth callbacks. */
+  publicUrl: string | null;
+  /** Outgoing e-mail: null when SMTP_HOST and MAIL_LOG are not set (password recovery is then unavailable). */
+  mail: MailConfig | null;
   /** Instagram integration: null when none of its variables is set. */
   instagram: InstagramConfig | null;
 }
@@ -38,22 +47,53 @@ function positiveNumber(env: NodeJS.ProcessEnv, name: string, fallback: number):
   return n;
 }
 
-const INSTAGRAM_VARS = ['PUBLIC_URL', 'INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET', 'INSTAGRAM_TOKEN_KEY'] as const;
-
-// All four variables turn the integration on and none turns it off; a partial setup is a deploy mistake.
-function loadInstagram(env: NodeJS.ProcessEnv): InstagramConfig | null {
-  const missing = INSTAGRAM_VARS.filter((name) => !env[name]);
-  if (missing.length === INSTAGRAM_VARS.length) return null;
-  if (missing.length > 0) throw new Error(`Instagram integration is partially configured; missing ${missing.join(', ')}`);
+function loadPublicUrl(env: NodeJS.ProcessEnv): string | null {
+  if (!env.PUBLIC_URL) return null;
   let url: URL;
   try {
-    url = new URL(env.PUBLIC_URL!);
+    url = new URL(env.PUBLIC_URL);
   } catch {
     throw new Error(`Invalid PUBLIC_URL: ${env.PUBLIC_URL}`);
   }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error(`Invalid PUBLIC_URL: ${env.PUBLIC_URL}`);
+  return url.href.replace(/\/+$/, '');
+}
+
+// SMTP_HOST turns sending on; MAIL_LOG=true (development) writes the messages to the log instead.
+function loadMail(env: NodeJS.ProcessEnv, publicUrl: string | null): MailConfig | null {
+  const smtp = Boolean(env.SMTP_HOST);
+  const log = env.MAIL_LOG === 'true';
+  if (!smtp && !log) return null;
+  if (!publicUrl) throw new Error('PUBLIC_URL is required to send e-mail (the links in the messages use it)');
+  const from = env.MAIL_FROM;
+  if (!from) throw new Error('MAIL_FROM is required to send e-mail, e.g. "Kraken Ads <nao-responda@seudominio.com.br>"');
+  if (!smtp) return { transport: 'log', from };
+  const port = positiveNumber(env, 'SMTP_PORT', 587);
+  if (!Number.isInteger(port) || port > 65535) throw new Error(`Invalid SMTP_PORT: ${env.SMTP_PORT}`);
+  if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) throw new Error('SMTP_USER and SMTP_PASSWORD go together');
+  return {
+    transport: 'smtp',
+    from,
+    host: env.SMTP_HOST!,
+    port,
+    // 465 is TLS from the start; 587/25 upgrade with STARTTLS.
+    secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : port === 465,
+    user: env.SMTP_USER || undefined,
+    password: env.SMTP_PASSWORD || undefined,
+  };
+}
+
+const INSTAGRAM_VARS = ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET', 'INSTAGRAM_TOKEN_KEY'] as const;
+
+// All three variables (plus PUBLIC_URL) turn the integration on and none turns it off; a partial setup is a deploy
+// mistake. PUBLIC_URL alone is also used by e-mail, so it does not count as an Instagram setup.
+function loadInstagram(env: NodeJS.ProcessEnv, publicUrl: string | null): InstagramConfig | null {
+  const missing: string[] = INSTAGRAM_VARS.filter((name) => !env[name]);
+  if (missing.length === INSTAGRAM_VARS.length) return null;
+  if (!publicUrl) missing.unshift('PUBLIC_URL');
+  if (missing.length > 0 || !publicUrl) throw new Error(`Instagram integration is partially configured; missing ${missing.join(', ')}`);
   const tokenKey = Buffer.from(env.INSTAGRAM_TOKEN_KEY!, 'base64');
   if (tokenKey.length !== 32) throw new Error('INSTAGRAM_TOKEN_KEY must be 32 bytes in base64');
-  const publicUrl = url.href.replace(/\/+$/, '');
   return {
     appId: env.INSTAGRAM_APP_ID!,
     appSecret: env.INSTAGRAM_APP_SECRET!,
@@ -69,6 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`Invalid PORT: ${rawPort}`);
   }
+  const publicUrl = loadPublicUrl(env);
   return {
     port,
     host: env.HOST ?? '0.0.0.0',
@@ -86,6 +127,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxVideoMb: positiveNumber(env, 'MAX_VIDEO_MB', 200),
     minFreeDiskMb: positiveNumber(env, 'MIN_FREE_DISK_MB', 2048),
     uploadsPerHour: positiveNumber(env, 'UPLOADS_PER_HOUR', 30),
-    instagram: loadInstagram(env),
+    publicUrl,
+    mail: loadMail(env, publicUrl),
+    instagram: loadInstagram(env, publicUrl),
   };
 }

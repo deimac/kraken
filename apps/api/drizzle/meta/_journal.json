@@ -183,6 +183,13 @@
       "when": 1795808643791,
       "tag": "0025_tv_event_player_version",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795963633918,
+      "tag": "0026_password_resets",
+      "breakpoints": true
     }
   ]
 }

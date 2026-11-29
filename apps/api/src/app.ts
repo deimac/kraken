@@ -1,12 +1,14 @@
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { passwordResetRoutes } from './auth/password-reset';
 import { registerAuth } from './auth/plugin';
 import { adminCampaignRoutes } from './campaigns/admin-routes';
 import { campaignRoutes } from './campaigns/routes';
 import { networkRoutes } from './feeds/admin-routes';
 import { catalogRoutes } from './catalog/routes';
 import type { Db } from './db/client';
-import type { InstagramConfig } from './config';
+import type { InstagramConfig, MailConfig } from './config';
+import { createMailer, type Mailer } from './mail/mailer';
 import { healthRoutes } from './health';
 import { instagramMetaRoutes, instagramPartnerRoutes, type InstagramDeps } from './instagram/routes';
 import { mediaRoutes } from './media/routes';
@@ -39,6 +41,12 @@ export interface AppOptions {
   ffmpeg?: string | null;
   /** Instagram integration (instagram/): null or absent turns it off. */
   instagram?: InstagramConfig | null;
+  /** Outgoing e-mail (password recovery…): null or absent turns it off. */
+  mail?: MailConfig | null;
+  /** Replaces the mailer built from `mail`; tests inject a fake. */
+  mailer?: Mailer;
+  /** Public address of Kraken, used in the links of e-mails. */
+  publicUrl?: string | null;
   /** HTTP client for Meta; tests inject a fake. */
   fetch?: typeof fetch;
 }
@@ -64,6 +72,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   if (opts.db) {
     registerCsrfGuard(app);
     await registerAuth(app, { db: opts.db, cookieSecure: opts.cookieSecure ?? false });
+    const mailer = opts.mailer ?? (opts.mail ? createMailer(opts.mail, app.log) : null);
+    await app.register(passwordResetRoutes, { db: opts.db, mailer, publicUrl: opts.publicUrl ?? null });
     await app.register(adminPartnerRoutes, { db: opts.db });
     await app.register(krakenPlanRoutes, { db: opts.db });
     await app.register(partnerRoutes, { db: opts.db });

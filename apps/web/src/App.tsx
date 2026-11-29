@@ -7,6 +7,7 @@ import { Partners } from './pages/admin/Partners';
 import { Dashboard } from './pages/Dashboard';
 import { Home, TvNotice } from './pages/Home';
 import { Login } from './pages/Login';
+import { ForgotPassword, ResetPassword } from './pages/Password';
 import { AdvertiserDetail } from './pages/partner/AdvertiserDetail';
 import { AdvertiserForm } from './pages/partner/AdvertiserForm';
 import { Advertisers } from './pages/partner/Advertisers';
@@ -32,6 +33,8 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<Home />} />
       <Route path="/entrar" element={<Login />} />
+      <Route path="/esqueci-senha" element={<ForgotPassword />} />
+      <Route path="/redefinir-senha" element={<ResetPassword />} />
       <Route path="/tv" element={<TvNotice />} />
       <Route path="/p/:slug" element={<PublicPartner />} />
       <Route path="/admin" element={<RequireRole role="admin"><Layout role="admin" /></RequireRole>}>

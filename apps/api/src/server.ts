@@ -29,6 +29,8 @@ const app = await buildApp({
   // TV-optimized copies of videos need ffmpeg (installed in the Docker image); without it videos play as uploaded.
   ffmpeg: process.env.TV_OPTIMIZE === 'off' ? null : findFfmpeg(),
   instagram: config.instagram,
+  mail: config.mail,
+  publicUrl: config.publicUrl,
   uploadLimits: {
     maxImageBytes: config.maxImageMb * 1024 * 1024,
     maxVideoBytes: config.maxVideoMb * 1024 * 1024,
@@ -64,6 +66,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 
 await app.listen({ port: config.port, host: config.host });
 app.log.info({ tvOptimize: Boolean(app.tvOptimizer) }, 'tv optimization');
+app.log.info({ mail: config.mail?.transport ?? 'off' }, 'outgoing e-mail');
 // Videos uploaded before the optimizer existed (or while it was off) are processed in the background.
 void app.tvOptimizer?.backfill().catch((err) => app.log.error({ err }, 'tv optimization backfill'));
 // Keeps the partners' Instagram tokens renewed (instagram/upkeep.ts).

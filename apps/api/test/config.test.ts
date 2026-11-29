@@ -20,6 +20,8 @@ describe('loadConfig', () => {
       maxVideoMb: 200,
       minFreeDiskMb: 2048,
       uploadsPerHour: 30,
+      publicUrl: null,
+      mail: null,
       instagram: null,
     });
   });
@@ -37,7 +39,7 @@ describe('loadConfig', () => {
       version: '1.2.3', logLevel: 'debug', databaseUrl: 'postgres://x',
       cookieSecure: true, adminEmail: 'a@b.com', adminPassword: 'secret-pass-123', adminResetPassword: true,
       mediaDir: '/data/media', maxImageMb: 5, maxVideoMb: 100,
-      minFreeDiskMb: 1024, uploadsPerHour: 10, instagram: null,
+      minFreeDiskMb: 1024, uploadsPerHour: 10, publicUrl: null, mail: null, instagram: null,
     });
   });
 
@@ -86,6 +88,36 @@ describe('loadConfig', () => {
 
     it('public url must be a valid url', () => {
       expect(() => loadConfig({ ...full, PUBLIC_URL: 'not a url' })).toThrow(/PUBLIC_URL/);
+    });
+  });
+  describe('mail', () => {
+    const base = { PUBLIC_URL: 'https://ads.example.com/', MAIL_FROM: 'Kraken <nao-responda@example.com>' };
+
+    it('is off without SMTP_HOST or MAIL_LOG', () => {
+      expect(loadConfig({}).mail).toBeNull();
+      expect(loadConfig({ PUBLIC_URL: 'https://ads.example.com' }).publicUrl).toBe('https://ads.example.com');
+      // PUBLIC_URL alone does not count as a half-done Instagram setup.
+      expect(loadConfig({ PUBLIC_URL: 'https://ads.example.com' }).instagram).toBeNull();
+    });
+
+    it('reads the SMTP server, with TLS from the start on 465 and STARTTLS otherwise', () => {
+      expect(loadConfig({ ...base, SMTP_HOST: 'smtp.example.com', SMTP_USER: 'u', SMTP_PASSWORD: 'p' }).mail).toEqual({
+        transport: 'smtp', from: base.MAIL_FROM, host: 'smtp.example.com', port: 587, secure: false, user: 'u', password: 'p',
+      });
+      expect(loadConfig({ ...base, SMTP_HOST: 'h', SMTP_PORT: '465' }).mail).toMatchObject({ port: 465, secure: true });
+      expect(loadConfig({ ...base, SMTP_HOST: 'h', SMTP_PORT: '2525', SMTP_SECURE: 'true' }).mail).toMatchObject({ secure: true });
+    });
+
+    it('MAIL_LOG=true only writes messages to the log', () => {
+      expect(loadConfig({ ...base, MAIL_LOG: 'true' }).mail).toEqual({ transport: 'log', from: base.MAIL_FROM });
+    });
+
+    it('refuses an incomplete setup', () => {
+      expect(() => loadConfig({ SMTP_HOST: 'h', MAIL_FROM: 'a@b.com' })).toThrow(/PUBLIC_URL/);
+      expect(() => loadConfig({ SMTP_HOST: 'h', PUBLIC_URL: 'https://x.com' })).toThrow(/MAIL_FROM/);
+      expect(() => loadConfig({ ...base, SMTP_HOST: 'h', SMTP_USER: 'u' })).toThrow(/SMTP_PASSWORD/);
+      expect(() => loadConfig({ ...base, SMTP_HOST: 'h', SMTP_PORT: '99999' })).toThrow(/SMTP_PORT/);
+      expect(() => loadConfig({ PUBLIC_URL: 'ftp://x.com' })).toThrow(/PUBLIC_URL/);
     });
   });
 });

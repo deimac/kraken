@@ -149,6 +149,18 @@ export const sessions = pgTable(
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
 
+/** Password recovery links sent by e-mail: single use, short-lived. Only the token's hash is stored. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    id: text('id').primaryKey(), // sha256(token) hex
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
 /** Problems the partner's TVs report while playing (videos that do not load, stalls…), latest ones per partner. */
 export const tvEvents = pgTable(
   'tv_events',
