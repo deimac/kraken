@@ -46,10 +46,18 @@ function photo(imageUrl: string | null): HTMLElement[] {
   return [bg, node('div', 'card-shade')];
 }
 
+/** Up to this many badges stay in one row. */
+const MAX_BADGES_ONE_ROW = 4;
+
 function badges(card: CardData): HTMLElement | null {
   const list = (card.badges?.length ? card.badges : [card.badge]).filter(filled);
   if (!list.length) return null;
   const row = node('div', 'card-badges');
+  // More than 4: two balanced rows in aligned columns (5 → 3 + 2, 6 → 3 + 3), instead of a ragged wrap.
+  if (list.length > MAX_BADGES_ONE_ROW) {
+    row.classList.add('card-badges-grid');
+    row.style.setProperty('--badge-cols', String(Math.ceil(list.length / 2)));
+  }
   for (const b of list) row.append(node('span', 'card-badge', b));
   return row;
 }

@@ -18,8 +18,12 @@
 .card-subtitle { font-size: clamp(1rem, 2vw, 1.8rem); opacity: 0.9; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
 
 /* offer (travel package) */
-.card-badges { position: absolute; top: 5vh; left: 5vw; right: 30vw; display: flex; flex-wrap: wrap; gap: 1vw; z-index: 3; }
-.card-badge { background: rgba(255, 255, 255, 0.92); color: #0f172a; padding: 1vh 2vw; border-radius: 999px; font-size: clamp(1.1rem, 1.9vw, 1.8rem); font-weight: 800; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); letter-spacing: 0.02em; }
+/* Badges: translucent glass pills, like the advertiser's TV. */
+.card-badges { position: absolute; top: 5vh; left: 5vw; right: 30vw; display: flex; flex-wrap: wrap; gap: 0.8vw; z-index: 3; }
+.card-badge { background: rgba(255, 255, 255, 0.15); color: #fff; padding: 0.7vh 1.6vw; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: clamp(0.9rem, 1.4vw, 1.2rem); font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
+/* More than 4 badges: two balanced rows, pills aligned in columns of the same width. */
+.card-badges-grid { display: grid; grid-template-columns: repeat(var(--badge-cols, 3), max-content); gap: 0.8vh 0.8vw; }
+.card-badges-grid .card-badge { text-align: center; }
 .card-offer .card-corner { position: absolute; top: 5vh; right: 5vw; background: #fbbf24; color: #1a1a1a; padding: 1vh 2.2vw; border-radius: 999px; font-size: clamp(1.2rem, 2vw, 1.9rem); font-weight: 800; z-index: 3; letter-spacing: 0.02em; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
 .card-offer .card-fact { display: flex; align-items: center; gap: 0.8vw; font-size: clamp(1.4rem, 2.5vw, 2.4rem); color: #fbbf24; font-weight: 700; background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 0.6rem; padding: 0.8vh 1.2vw; }
 .card-offer .card-fact .card-icon { width: clamp(1.5rem, 2.3vw, 2.2rem); height: clamp(1.5rem, 2.3vw, 2.2rem); }

@@ -326,6 +326,22 @@ describe('DomScreen with video', () => {
       expect(card.querySelector('.card-price-value')!.textContent).toBe('R$ 2.592,00');
       expect(card.querySelector('.card-note')!.textContent).toBe('Acumule +500 pontos XP');
       expect(card.querySelector('.card-qr, .card-footer')).toBeNull();
+      expect(card.querySelector('.card-badges')!.classList.contains('card-badges-grid')).toBe(false);
+    });
+
+    it('lays out more than 4 badges in two balanced rows', async () => {
+      const { root, screen } = setup();
+      const item = cardItem(cardData({
+        hasImage: true, qrUrl: null, footer: null, subtitle: null, lines: [], badge: null,
+        badges: ['Aéreo', 'Cobertura Cancelamento', 'Hospedagem', 'Passeios', 'Transfer'],
+      }));
+      expect(await screen.preload(item)).toBe(true);
+      void screen.present(item);
+      await vi.advanceTimersByTimeAsync(0);
+      const row = shown(root).querySelector('.card-badges') as HTMLElement;
+      expect(row.classList.contains('card-badges-grid')).toBe(true);
+      expect(row.style.getPropertyValue('--badge-cols')).toBe('3');
+      expect(row.querySelectorAll('.card-badge')).toHaveLength(5);
     });
 
     it('puts the WhatsApp logo only in the middle of a WhatsApp QR', async () => {
